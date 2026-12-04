@@ -75,3 +75,8 @@ docker compose build
 화면 골격은 Start Bootstrap SB Admin 템플릿을 EJS로 나누어 사용한다.
 출처와 라이선스는 `THIRD_PARTY_NOTICES.md`, 프로젝트에 맞춘 스킬 적용 기준은
 `docs/design-notes.md`에 기록한다.
+
+## 작업 기록
+
+간트차트용 실제 작업 일자와 검증 근거는 `docs/work-log.md`에 기록한다.
+날짜는 한국 시간을 기준으로 하고, 계획·구현·실연동 검증·배포를 구분한다.

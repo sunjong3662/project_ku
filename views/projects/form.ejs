@@ -1,0 +1,42 @@
+<%- include('../partials/header', { activePage: mode === 'create' ? 'create' : 'projects' }) %>
+                        <h1 class="mt-4"><%= mode === 'edit' ? '프로젝트 수정' : '프로젝트 만들기' %></h1>
+                        <ol class="breadcrumb mb-4">
+                            <li class="breadcrumb-item"><a href="/projects">내 프로젝트들</a></li>
+                            <li class="breadcrumb-item active"><%= mode === 'edit' ? '프로젝트 수정' : '프로젝트 만들기' %></li>
+                        </ol>
+                        <div class="row">
+                            <div class="col-xl-8 col-lg-10">
+                                <div class="card mb-4">
+                                    <div class="card-header">프로젝트 정보</div>
+                                    <div class="card-body p-4">
+                                        <% if (error) { %>
+                                            <div class="alert alert-danger" role="alert"><%= error %></div>
+                                        <% } %>
+                                        <form action="<%= mode === 'edit' ? '/project/' + project._id : '/project' %>" method="post">
+                                            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                                            <% if (mode === 'edit') { %>
+                                                <input type="hidden" name="_method" value="PUT" />
+                                            <% } %>
+                                            <div class="form-floating mb-3">
+                                                <input class="form-control" id="projectTitle" name="title" type="text" placeholder="프로젝트명" value="<%= values.title %>" maxlength="100" required />
+                                                <label for="projectTitle">프로젝트명 (필수)</label>
+                                            </div>
+                                            <div class="form-floating mb-3">
+                                                <textarea class="form-control ku-description-input" id="projectDescription" name="description" placeholder="프로젝트 설명" maxlength="2000"><%= values.description %></textarea>
+                                                <label for="projectDescription">프로젝트 설명</label>
+                                            </div>
+                                            <div class="form-floating mb-2">
+                                                <input class="form-control" id="projectRepository" name="git_repo_url" type="url" placeholder="https://github.com/owner/repo" value="<%= values.git_repo_url %>" maxlength="300" aria-describedby="repositoryHelp" />
+                                                <label for="projectRepository">GitHub 저장소 주소 (선택)</label>
+                                            </div>
+                                            <p class="form-text mb-4" id="repositoryHelp">https://github.com/owner/repo 형태의 저장소 주소를 입력하세요.</p>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <button class="btn btn-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
+                                                <a class="btn btn-outline-secondary" href="<%= mode === 'edit' ? '/project/' + project._id : '/projects' %>">취소</a>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+<%- include('../partials/footer') %>

@@ -1,0 +1,41 @@
+<%- include('../partials/header', { activePage: 'projects' }) %>
+                        <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mt-4 mb-3">
+                            <h1 class="mb-0">내 프로젝트들</h1>
+                            <a class="btn btn-primary" href="/project">프로젝트 만들기</a>
+                        </div>
+                        <ol class="breadcrumb mb-4">
+                            <li class="breadcrumb-item active">내 프로젝트들</li>
+                        </ol>
+                        <% if (notice) { %>
+                            <div class="alert alert-success" role="status"><%= notice %></div>
+                        <% } %>
+                        <% if (projects.length === 0) { %>
+                            <div class="card mb-4">
+                                <div class="card-body text-center py-5">
+                                    <h2 class="h5">아직 등록한 프로젝트가 없어요.</h2>
+                                    <p class="text-muted mb-4">프로젝트명과 설명을 적어 첫 프로젝트를 만들어보세요.</p>
+                                    <a class="btn btn-primary" href="/project">첫 프로젝트 만들기</a>
+                                </div>
+                            </div>
+                        <% } else { %>
+                            <div class="row">
+                                <% projects.forEach((project) => { %>
+                                    <div class="col-xl-4 col-md-6 mb-4">
+                                        <div class="card h-100 ku-project-card">
+                                            <div class="card-body">
+                                                <h2 class="h5 ku-break"><a href="/project/<%= project._id %>"><%= project.title %></a></h2>
+                                                <p class="text-muted ku-project-summary"><%= project.description ? project.description.slice(0, 120) : '아직 설명이 없습니다.' %><%= project.description && project.description.length > 120 ? '…' : '' %></p>
+                                                <p class="small text-muted mb-0">작성일 <time datetime="<%= new Date(project.created_at).toISOString() %>"><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></time></p>
+                                            </div>
+                                            <div class="card-footer d-flex align-items-center justify-content-between gap-2">
+                                                <a class="small" href="/project/<%= project._id %>">프로젝트 보기</a>
+                                                <% if (project.git_repo_url) { %>
+                                                    <a class="small" href="<%= project.git_repo_url %>" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
+                                                <% } %>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <% }); %>
+                            </div>
+                        <% } %>
+<%- include('../partials/footer') %>

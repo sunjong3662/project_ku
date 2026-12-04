@@ -1,0 +1,77 @@
+# Project: KU
+
+Discord로 로그인하고 내 프로젝트의 이름·설명·GitHub 저장소 주소를 관리하는
+Express·TypeScript·MongoDB·EJS 웹앱이다.
+
+## 로컬 실행
+
+```sh
+npm ci
+```
+
+`.env.example`을 `.env`로 복사하고 Atlas 연결 주소, DB 이름, 세션 비밀값,
+Discord Client ID·Secret을 채운다. `.env`와 개인 시크릿 파일은 커밋하지 않는다.
+
+```dotenv
+PORT=3000
+NODE_ENV=development
+MONGODBURI=Atlas에서_복사한_연결문자열
+MONGODB_DB_NAME=project_ku_dev
+SESSION_SECRET=충분히_긴_무작위_문자열
+SESSION_COOKIE_NAME=projectku.sid
+DISCORD_CLIENT_ID=애플리케이션_ID
+DISCORD_CLIENT_SECRET=클라이언트_시크릿
+DISCORD_REDIRECT_URI=http://localhost:3000/auth/discord/callback
+```
+
+Discord Developer Portal의 OAuth2 Redirects에 위 콜백 주소를 정확히 등록하고,
+Atlas에서는 실행할 컴퓨터의 IP 접근과 DB 사용자 권한을 설정한다.
+
+```sh
+npm run dev
+```
+
+브라우저에서 `http://localhost:3000`을 연다. 배포할 때는 실제 HTTPS 서비스
+주소를 콜백에 등록하고 서버의 `.env`에 같은 값을 사용한다.
+
+## 화면과 기능
+
+| 메서드 | 주소 | 기능 |
+| --- | --- | --- |
+| GET | `/login` | Discord 로그인 화면 |
+| GET | `/auth/discord` | 로그인 시작 |
+| GET | `/auth/discord/callback` | 계정 확인과 세션 저장 |
+| POST | `/logout` | 로그아웃 |
+| GET | `/projects` | 내 프로젝트 목록 |
+| GET | `/project` | 새 프로젝트 폼 |
+| POST | `/project` | 프로젝트 생성 |
+| GET | `/project/:id` | 프로젝트 상세 |
+| GET | `/project/:id/edit` | 수정 폼 |
+| PUT | `/project/:id` | 프로젝트 수정 |
+| DELETE | `/project/:id` | 프로젝트 삭제 |
+
+HTML 폼에서는 POST와 숨은 `_method` 값으로 PUT·DELETE 라우트를 사용한다.
+프로젝트 변경에는 세션과 연결된 `_csrf` 값이 필요하다.
+
+- 프로젝트 소유자는 로그인 세션에서 정하고, 목록·조회·수정·삭제에도 확인한다.
+- 제목은 필수이며 100자까지, 설명은 2000자까지 입력할 수 있다.
+- GitHub 저장소 주소는 선택 사항이며 HTTPS 저장소 주소만 저장한다.
+- 저장소 주소를 저장하는 기능이다. 커밋 조회·할 일·스크럼 연동은 별도 구현한다.
+- 삭제 화면의 확인 버튼을 누르면 프로젝트가 삭제된다.
+
+## 확인 명령
+
+```sh
+npm test
+npm run build
+docker compose build
+```
+
+자동 테스트는 외부 Discord·Atlas 대신 테스트용 모델과 세션 저장소를 사용한다.
+실제 로그인·DB 연결은 로컬 서버에서 따로 확인한다.
+
+## 화면 출처
+
+화면 골격은 Start Bootstrap SB Admin 템플릿을 EJS로 나누어 사용한다.
+출처와 라이선스는 `THIRD_PARTY_NOTICES.md`, 프로젝트에 맞춘 스킬 적용 기준은
+`docs/design-notes.md`에 기록한다.

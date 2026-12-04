@@ -1,0 +1,41 @@
+<%- include('head') %>
+    <body class="sb-nav-fixed">
+        <nav class="sb-topnav navbar navbar-expand navbar-dark bg-dark ku-topnav">
+            <a class="navbar-brand ps-3 d-flex align-items-center gap-2" href="/projects">
+                <img src="/images/project-ku-icon.png" alt="" width="36" height="36" />
+                <span>Project: KU</span>
+            </a>
+            <button class="btn btn-link btn-sm order-1 order-lg-0 me-4 me-lg-0" id="sidebarToggle" type="button" aria-label="메뉴 열기 또는 닫기" aria-controls="layoutSidenav_nav">
+                <span aria-hidden="true">&#9776;</span>
+            </button>
+            <div class="ms-auto me-3 d-flex align-items-center gap-3">
+                <% if (currentUser) { %>
+                    <span class="small d-none d-sm-inline text-white"><%= currentUser.name %>님</span>
+                    <form action="/logout" method="post" class="mb-0">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button class="btn btn-sm btn-outline-light" type="submit">로그아웃</button>
+                    </form>
+                <% } else { %>
+                    <a class="btn btn-sm btn-outline-light" href="/login">로그인</a>
+                <% } %>
+            </div>
+        </nav>
+        <div id="layoutSidenav">
+            <div id="layoutSidenav_nav">
+                <nav class="sb-sidenav accordion sb-sidenav-dark ku-sidenav" id="sidenavAccordion">
+                    <div class="sb-sidenav-menu">
+                        <div class="nav">
+                            <div class="sb-sidenav-menu-heading">프로젝트 관리</div>
+                            <a class="nav-link <%= activePage === 'projects' ? 'active' : '' %>" href="/projects">내 프로젝트들</a>
+                            <a class="nav-link <%= activePage === 'create' ? 'active' : '' %>" href="/project">프로젝트 만들기</a>
+                        </div>
+                    </div>
+                    <div class="sb-sidenav-footer">
+                        <div class="small">로그인한 사용자</div>
+                        <%= currentUser ? currentUser.name : '로그인이 필요합니다' %>
+                    </div>
+                </nav>
+            </div>
+            <div id="layoutSidenav_content">
+                <main>
+                    <div class="container-fluid px-4">

@@ -1,0 +1,131 @@
+/* SB Admin의 기본 배치에 프로젝트 색상과 내용 스타일만 추가합니다. */
+body {
+    background-color: #f7f9f8;
+    font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+    line-height: 1.65;
+}
+
+a {
+    color: #075a46;
+}
+
+a:hover {
+    color: #043d30;
+}
+
+.btn-primary {
+    --bs-btn-bg: #075a46;
+    --bs-btn-border-color: #075a46;
+    --bs-btn-hover-bg: #043d30;
+    --bs-btn-hover-border-color: #043d30;
+    --bs-btn-active-bg: #043d30;
+    --bs-btn-active-border-color: #043d30;
+    --bs-btn-disabled-bg: #075a46;
+    --bs-btn-disabled-border-color: #075a46;
+    --bs-btn-focus-shadow-rgb: 7, 90, 70;
+}
+
+.form-control:focus {
+    border-color: #548b7b;
+    box-shadow: 0 0 0 0.2rem rgba(7, 90, 70, 0.15);
+}
+
+.sb-topnav.ku-topnav,
+.sb-sidenav.ku-sidenav,
+.ku-login.bg-primary {
+    background-color: #075a46 !important;
+}
+
+.ku-topnav .navbar-brand {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.ku-topnav #sidebarToggle {
+    color: #fff;
+    font-size: 1.2rem;
+}
+
+.ku-sidenav .sb-sidenav-menu .nav-link {
+    color: #e2eee9;
+}
+
+.ku-sidenav .sb-sidenav-menu .nav-link:hover,
+.ku-sidenav .sb-sidenav-menu .nav-link.active {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.ku-sidenav .sb-sidenav-menu .sb-sidenav-menu-heading,
+.ku-sidenav .sb-sidenav-footer {
+    color: #e2eee9;
+}
+
+.ku-sidenav .sb-sidenav-footer {
+    background-color: #064a39;
+    overflow-wrap: anywhere;
+}
+
+h1 {
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-weight: 600;
+}
+
+.card {
+    border-color: #dce4df;
+}
+
+.ku-project-card .h5 a {
+    text-decoration: none;
+}
+
+.ku-project-summary {
+    min-height: 4.8rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.ku-project-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ku-break {
+    overflow-wrap: anywhere;
+}
+
+.form-floating > .ku-description-input {
+    height: 180px;
+    min-height: 180px;
+    resize: vertical;
+}
+
+.ku-project-info th {
+    width: 8rem;
+    white-space: nowrap;
+}
+
+.ku-project-info tr:last-child > * {
+    border-bottom: 0;
+}
+
+details > summary {
+    cursor: pointer;
+}
+
+.ku-login-logo {
+    width: 112px;
+    height: 112px;
+    border-radius: 12px;
+}
+
+@media (max-width: 575px) {
+    .ku-topnav .navbar-brand {
+        width: 180px;
+        font-size: 1rem;
+    }
+
+    .ku-project-info th {
+        width: 6.5rem;
+    }
+}

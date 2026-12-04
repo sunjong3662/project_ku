@@ -1,11 +1,21 @@
 # 의존성과 빌드 결과
 node_modules/
 dist/
+*.tsbuildinfo
+
+# 테스트 결과와 도구 캐시
+coverage/
+.nyc_output/
+.cache/
+.npm/
+.eslintcache
+.prettiercache
 
 # 개인 환경설정
 .env
 .env.*
 !.env.example
+/project-ku 시크릿키.txt
 
 # 실행 로그
 *.log

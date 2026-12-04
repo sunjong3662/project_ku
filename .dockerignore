@@ -1,15 +1,32 @@
 # 버전 관리와 로컬 인계 자료
 .git
+.github/
 .handoff/
 
 # 개인 환경설정과 실행 로그
 .env
 .env.*
+/project-ku 시크릿키.txt
 *.log
 
 # 의존성과 빌드 결과
 node_modules/
 dist/
+*.tsbuildinfo
+
+# 개발 도구, 테스트와 참고 문서는 빌드에 보내지 않습니다.
+.vscode/
+.idea/
+test/
+tests/
+coverage/
+.nyc_output/
+.cache/
+.npm/
+.eslintcache
+.prettiercache
+docs/
+README*
 
 # 운영체제 생성 파일
 .DS_Store

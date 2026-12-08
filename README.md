@@ -1,6 +1,6 @@
 # Project: KU
 
-Discord로 로그인하고 내 프로젝트의 이름·설명·GitHub 저장소 주소를 관리하는
+Discord로 로그인하고 내 프로젝트와 작업을 관리하며 GitHub 커밋을 작업에 연결하는
 Express·TypeScript·MongoDB·EJS 웹앱이다.
 
 ## 로컬 실행
@@ -26,6 +26,12 @@ DISCORD_REDIRECT_URI=http://localhost:3000/auth/discord/callback
 
 Discord Developer Portal의 OAuth2 Redirects에 위 콜백 주소를 정확히 등록하고,
 Atlas에서는 실행할 컴퓨터의 IP 접근과 DB 사용자 권한을 설정한다.
+작업 생성과 프로젝트 삭제는 여러 문서를 한 트랜잭션으로 변경하므로
+로컬 MongoDB로 실행할 때도 replica set 구성이 필요하다.
+
+GitHub 저장소를 연결하려면 `.env.example`의 `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`를 채우고 GitHub OAuth App에
+같은 콜백 주소를 등록한다. 프로필 화면에서 GitHub 계정을 연결할 수 있다.
 
 ```sh
 npm run dev
@@ -33,6 +39,8 @@ npm run dev
 
 브라우저에서 `http://localhost:3000`을 연다. 배포할 때는 실제 HTTPS 서비스
 주소를 콜백에 등록하고 서버의 `.env`에 같은 값을 사용한다.
+프록시에서 HTTPS를 종료한다면 `TRUST_PROXY`에 신뢰할 프록시의 IP 또는
+CIDR를 지정하고 해당 프록시가 `X-Forwarded-Proto`를 덮어쓰도록 설정한다.
 
 ## 화면과 기능
 
@@ -49,15 +57,26 @@ npm run dev
 | GET | `/project/:id/edit` | 수정 폼 |
 | PUT | `/project/:id` | 프로젝트 수정 |
 | DELETE | `/project/:id` | 프로젝트 삭제 |
+| GET | `/project/:id/tasks` | 소유한 프로젝트의 작업 목록 |
+| GET·POST | `/project/:id/task` | 작업 생성 폼과 저장 |
+| GET·PUT·DELETE | `/task/:id` | 작업 상세·수정·삭제 |
+| GET | `/task/:id/edit` | 작업 수정 및 브랜치별 커밋 선택 |
+| GET | `/task/:id/photo` | 소유한 작업의 사진 |
+| GET | `/project/:id/commits?branch=이름` | 소유한 프로젝트의 커밋 JSON |
 
-HTML 폼에서는 POST와 숨은 `_method` 값으로 PUT·DELETE 라우트를 사용한다.
-프로젝트 변경에는 세션과 연결된 `_csrf` 값이 필요하다.
+프로젝트 HTML 폼에서는 POST와 숨은 `_method` 값으로 PUT·DELETE 라우트를 사용한다.
+작업 폼은 POST 쿼리의 `_method`를 사용한다.
+쓰기 요청에는 세션과 연결된 `_csrf` 값이 필요하다.
 
 - 프로젝트 소유자는 로그인 세션에서 정하고, 목록·조회·수정·삭제에도 확인한다.
 - 제목은 필수이며 100자까지, 설명은 2000자까지 입력할 수 있다.
-- GitHub 저장소 주소는 선택 사항이며 HTTPS 저장소 주소만 저장한다.
-- 저장소 주소를 저장하는 기능이다. 커밋 조회·할 일·스크럼 연동은 별도 구현한다.
-- 삭제 화면의 확인 버튼을 누르면 프로젝트가 삭제된다.
+- GitHub 연결은 선택 사항이다. 이전에 저장한 HTTPS 저장소 주소도 읽는다.
+- 작업 수정 화면에서 브랜치를 선택하면 서버가 최신 커밋 최대 100개를 조회해
+  체크박스 목록을 렌더링한다. 브랜치를 바꾸면 목록만 갱신되어 작성 중인 메모와
+  첨부 사진이 유지된다. JavaScript를 꺼도 ‘커밋 조회’ 버튼으로 선택할 수 있다.
+- 새 사진은 최대 5 MiB까지 작업 문서에 저장한다. 기존 사진은 Compose에서
+  읽기 전용으로 마운트한 `public/uploads`에서 권한을 확인한 뒤 제공한다.
+- 프로젝트를 삭제하면 해당 프로젝트의 작업과 DB에 저장된 사진도 함께 삭제된다.
 
 ## 확인 명령
 

@@ -1,29 +1,29 @@
 <%- include('partials/header', { activePage: '' }) %>
-<div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mt-4 mb-3">
+<div class="d-flex align-items-center justify-content-between gap-5 flex-wrap mt-7 mb-5">
   <h1 class="mb-0 ku-break">내 프로필</h1>
 </div>
-<ol class="breadcrumb mb-4">
-  <li class="breadcrumb-item active">내 프로필</li>
+<ol class="breadcrumb mb-7">
+<li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">내 프로필</span></li>
 </ol>
 <% if (notice) { %>
-  <div class="alert alert-success" role="status"><%= notice %></div>
+  <div class="alert theme-success" role="status"><%= notice %></div>
 <% } %>
 <div class="row">
-  <div class="col-xl-8 col-lg-10">
+  <div class="xl:col-8 lg:col-10">
     <% if (github && hasRepoScope !== true) { %>
       <% if (hasRepoScope === false) { %>
         <p>공개 저장소는 계속 이용할 수 있습니다. 비공개 저장소에 필요한 <code>repo</code> 권한을 확인하지 못했습니다.</p>
       <% } else { %>
         <p>기존 연동의 저장소 권한 정보가 없습니다.</p>
       <% } %>
-      <form method="post" action="/auth/github" class="mb-3">
+      <form method="post" action="/auth/github" class="mb-5">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="btn btn-primary">비공개 저장소 권한 다시 요청</button>
+        <button type="submit" class="btn-solid theme-primary">비공개 저장소 권한 다시 요청</button>
       </form>
     <% } %>
     <form method="post" action="<%= github ? '/logout-github' : '/auth/github' %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button type="submit" class="btn <%= github ? 'btn-danger' : 'btn-primary' %>">
+      <button type="submit" class="<%= github ? 'btn-solid theme-danger' : 'btn-solid theme-primary' %>">
         <%= github ? 'GitHub 연동 해제' : 'GitHub 연동' %>
       </button>
     </form>

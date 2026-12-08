@@ -1,23 +1,26 @@
 <% if (!tasks.length) { %>
-  <p class="text-muted mb-0">아직 등록된 작업이 없습니다.</p>
+    <div class="ku-task-empty">
+        <svg class="ku-empty-icon" aria-hidden="true"><use href="#ku-list" /></svg>
+        <p class="mb-0 fg-secondary">아직 등록된 작업이 없습니다.</p>
+    </div>
 <% } else { %>
-  <ul class="list-group list-group-flush">
-    <% const now = new Date(); %>
-    <% tasks.forEach(task => { %>
-      <% const overdue = !task.is_done && new Date(task.deadline) < now; %>
-      <% const date = task.is_done ? task.complete_date : task.deadline; %>
-      <li class="list-group-item">
-        <a href="/task/<%= task._id %>"
-          class="d-flex justify-content-between gap-2 text-decoration-none <%= overdue ? 'fw-bold text-danger' : '' %>">
-          <span class="<%= task.is_done ? 'text-decoration-line-through' : '' %>"><%= task.title %></span>
-          <span>
-            <% if (date) { %>
-              <%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
-            <% } %>
-            <%= task.is_done ? '완료' : '까지' %>
-          </span>
-        </a>
-      </li>
-    <% }) %>
-  </ul>
+    <ul class="list-group list-group-flush ku-task-list">
+        <% const now = new Date(); %>
+        <% tasks.forEach(task => { %>
+            <% const overdue = !task.is_done && new Date(task.deadline) < now; %>
+            <% const date = task.is_done ? task.complete_date : task.deadline; %>
+            <li class="list-group-item">
+                <a class="ku-task-row" href="/task/<%= task._id %>">
+                    <span class="ku-task-state <%= task.is_done ? 'is-done' : '' %>" aria-hidden="true"><%= task.is_done ? '✓' : '' %></span>
+                    <div class="ku-task-copy">
+                        <span class="ku-task-title <%= task.is_done ? 'is-done' : '' %>"><%= task.title %></span>
+                        <% if (date) { %>
+                            <span class="ku-task-date <%= overdue ? 'fg-danger' : 'fg-secondary' %>"><%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %> <%= task.is_done ? '완료' : '까지' %></span>
+                        <% } %>
+                    </div>
+                    <span class="badge <%= task.is_done ? 'theme-success' : overdue ? 'theme-danger' : 'theme-secondary' %>"><%= task.is_done ? '완료' : overdue ? '기한 지남' : '미완료' %></span>
+                </a>
+            </li>
+        <% }) %>
+    </ul>
 <% } %>

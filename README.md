@@ -97,7 +97,9 @@ docker compose build
 
 ## 화면 출처
 
-화면 골격은 Start Bootstrap SB Admin 템플릿을 EJS로 나누어 사용한다.
+화면 골격은 Bootstrap 6 Alpha 2의 Dashboard·Sidebars·List groups·Sign-in
+공식 예제를 EJS로 나누어 사용한다. Bootstrap은 `6.0.0-alpha.2`로 고정하고
+CSS·JavaScript는 설치한 패키지에서 로컬로 제공한다.
 출처와 라이선스는 `THIRD_PARTY_NOTICES.md`, 프로젝트에 맞춘 스킬 적용 기준은
 `docs/design-notes.md`에 기록한다.
 

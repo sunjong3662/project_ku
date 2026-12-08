@@ -226,6 +226,53 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(!html.includes("PRIVATE_OTHER_PROJECT"));
   });
 
+  it("renders only validated Discord avatars beside the current user's name", async () => {
+    const auth = await authenticated();
+    const profile = { _id: new mongoose.Types.ObjectId(userA), name: "User A",
+      discord_id: "123456789012345678", avatar: "a_1269e74af4df7417b13759eae50c83dc" };
+    User.findById = () => ({ select: () => ({ lean: async () => profile }) });
+    const animated = await (await request("/projects", { cookie: auth.cookie })).text();
+    assert.ok(animated.includes('src="https://cdn.discordapp.com/avatars/123456789012345678/a_1269e74af4df7417b13759eae50c83dc.gif?size=64"'));
+    assert.ok(animated.includes('width="28" height="28"'));
+    assert.ok(animated.includes('referrerpolicy="no-referrer"'));
+    assert.ok(animated.includes("User A님"));
+    assert.match(animated, /<button[^>]+id="accountMenuButton"[^>]+data-bs-toggle="menu"[^>]+aria-expanded="false"/);
+    const menu = animated.match(/<form action="\/logout" method="post" class="menu ku-account-menu"[^>]*>([\s\S]*?)<\/form>/)?.[1];
+    assert.ok(menu);
+    assert.match(menu, /<a[^>]+href="\/profile"[^>]*>내 프로필<\/a>/);
+    assert.ok(menu.includes(`name="_csrf" value="${auth.csrf}"`));
+    assert.match(menu, /<button[^>]+type="submit"[^>]*>로그아웃<\/button>/);
+
+    profile.avatar = "https://example.invalid/avatar.php";
+    const rejected = await (await request("/projects", { cookie: auth.cookie })).text();
+    assert.ok(!rejected.includes("example.invalid"));
+    assert.ok(!rejected.includes("data-profile-avatar"));
+    assert.ok(rejected.includes("ku-avatar-fallback"));
+  });
+
+  it("shows progress from the project's tasks and handles an empty task list", async () => {
+    const auth = await authenticated();
+    const project = seed(userA, "Progress project");
+    const url = `/project/${project._id}`;
+    const empty = await (await request(url, { cookie: auth.cookie })).text();
+    assert.ok(empty.includes("아직 등록된 작업이 없습니다."));
+    assert.ok(!empty.includes('role="progressbar"'));
+
+    const first = { _id: new mongoose.Types.ObjectId(), project_id: project._id,
+      title: "First task", deadline: new Date("2026-12-09"), is_done: true,
+      complete_date: new Date("2026-12-08") };
+    const second = { ...first, _id: new mongoose.Types.ObjectId(), title: "Second task", is_done: false };
+    taskRows.set("first", first);
+    taskRows.set("second", second);
+    taskRows.set("unrelated", { ...first, _id: new mongoose.Types.ObjectId(), project_id: new mongoose.Types.ObjectId() });
+    const half = await (await request(url, { cookie: auth.cookie })).text();
+    assert.match(half, /role="progressbar"[^>]+aria-valuenow="50"/);
+    assert.ok(half.includes("First task") && half.includes("Second task"));
+    second.is_done = true;
+    const complete = await (await request(url, { cookie: auth.cookie })).text();
+    assert.match(complete, /role="progressbar"[^>]+aria-valuenow="100"/);
+  });
+
   it("creates, reads, edits and deletes one project through real HTTP routes", async () => {
     const auth = await authenticated();
     const { id, location } = await create(auth, { title: "  First project  ", description: "  First description  " });

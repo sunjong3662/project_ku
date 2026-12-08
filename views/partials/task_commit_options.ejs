@@ -7,9 +7,9 @@
       <ul id="commits" class="list-group" aria-labelledby="commit-help">
         <% available.forEach(commit => { %>
           <li class="font-monospace list-group-item">
-            <input class="form-check-input me-1" type="checkbox" name="commits"
+            <input class="check me-1" type="checkbox" name="commits"
               id="commit-<%= commit.sha %>" value="<%= commit.sha %>">
-            <label class="form-check-label text-break" for="commit-<%= commit.sha %>"><%= commit.sha.slice(0, 7) %>: <%= commit.commit.message %></label>
+            <label class="text-break" for="commit-<%= commit.sha %>"><%= commit.sha.slice(0, 7) %>: <%= commit.commit.message %></label>
           </li>
         <% }) %>
       </ul>

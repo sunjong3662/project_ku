@@ -1,44 +1,11 @@
 <%- include('partials/head') %>
-    <body class="bg-primary ku-login">
-        <div id="layoutAuthentication">
-            <div id="layoutAuthentication_content">
-                <main>
-                    <div class="container">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-5">
-                                <div class="card shadow-lg border-0 rounded-lg mt-5">
-                                    <div class="card-header">
-                                        <div class="text-center my-4">
-                                            <img src="/images/project-ku-icon.png" alt="Project KU 로고" class="ku-login-logo mb-3" />
-                                            <h1 class="h3 mb-0">Project: KU</h1>
-                                        </div>
-                                    </div>
-                                    <div class="card-body p-4">
-                                        <p class="text-center text-muted mb-4">진행 중인 프로젝트와 저장소를 한곳에서 정리하세요.</p>
-                                        <div class="d-grid">
-                                            <a class="btn btn-primary btn-lg" href="/auth/discord">Discord로 로그인</a>
-                                        </div>
-                                        <p class="small text-muted text-center mt-3 mb-0">처음 로그인하면 계정이 자동으로 등록됩니다.</p>
-                                    </div>
-                                    <div class="card-footer text-center py-3">
-                                        <div class="small text-muted">프로젝트를 등록하고 나만의 기록을 모아보세요.</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </main>
-            </div>
-            <div id="layoutAuthentication_footer">
-                <footer class="py-4 bg-light mt-auto">
-                    <div class="container-fluid px-4">
-                        <div class="d-flex align-items-center justify-content-between small">
-                            <div class="text-muted">Project: KU</div>
-                            <div class="text-muted">프로젝트를 한곳에</div>
-                        </div>
-                    </div>
-                </footer>
-            </div>
-        </div>
-    </body>
+<body class="ku-auth-page">
+    <main class="form-signin w-100 m-auto ku-auth-content">
+        <a class="ku-brand mb-9" href="/login"><img src="/images/project-ku-icon.png" alt="Project KU 로고" width="48" height="48" /><span>Project: KU</span></a>
+        <h1 class="fs-2xl mb-5">로그인</h1>
+        <p class="fg-secondary mb-9">프로젝트를 만들고 작업 과정과 결과를 기록하세요.</p>
+        <a class="btn-solid theme-primary w-100" href="/auth/discord">Discord로 로그인</a>
+        <p class="fg-secondary fs-sm mt-7 mb-0">처음 로그인하면 계정이 자동으로 등록됩니다.</p>
+    </main>
+</body>
 </html>

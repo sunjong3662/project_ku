@@ -1,29 +1,14 @@
 <%- include('../partials/head') %>
-    <body class="bg-primary ku-login ku-auth-error">
-        <div id="layoutAuthentication">
-            <div id="layoutAuthentication_content">
-                <main>
-                    <div class="container">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-5">
-                                <div class="card shadow-lg border-0 rounded-lg mt-5">
-                                    <div class="card-header p-4">
-                                        <p class="small text-muted mb-2">Project: KU · 오류 <%= statusCode %></p>
-                                        <h1 class="h4 mb-0"><%= title %></h1>
-                                    </div>
-                                    <div class="card-body p-4">
-                                        <p class="mb-4"><%= message %></p>
-                                        <div class="d-flex gap-2 flex-wrap">
-                                            <a class="btn btn-primary" href="<%= retryUrl %>"><%= retryLabel %></a>
-                                            <a class="btn btn-outline-secondary" href="/login">로그인 화면으로</a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </main>
-            </div>
+<body class="ku-auth-page ku-auth-error">
+    <main class="form-signin w-100 m-auto ku-auth-content">
+        <a class="ku-brand mb-9" href="/login"><img src="/images/project-ku-icon.png" alt="" width="40" height="40" /><span>Project: KU</span></a>
+        <p class="fg-secondary mb-3">오류 <%= statusCode %></p>
+        <h1 class="fs-xl mb-7"><%= title %></h1>
+        <p class="mb-9"><%= message %></p>
+        <div class="d-flex gap-3 flex-wrap">
+            <a class="btn-solid theme-primary" href="<%= retryUrl %>"><%= retryLabel %></a>
+            <a class="btn-outline theme-secondary" href="/login">로그인 화면으로</a>
         </div>
-    </body>
+    </main>
+</body>
 </html>

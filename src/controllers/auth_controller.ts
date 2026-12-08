@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import User from "../models/user_model.js";
 
@@ -193,3 +193,114 @@ export const logout = (req: Request, res: Response) => {
         res.redirect("/login");
     });
 };
+
+export async function githubLogin(req: Request, res: Response) {
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  const redirectUri = process.env.GITHUB_REDIRECT_URI;
+  const userId = req.session.userId;
+  if (!userId) return res.sendStatus(401);
+  if (!clientId || !redirectUri || !process.env.GITHUB_CLIENT_SECRET) {
+    return res.sendStatus(503);
+  }
+
+  const state = randomBytes(32).toString("hex");
+  const verifier = randomBytes(64).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  req.session.githubOAuth = { userId, state, verifier, createdAt: Date.now() };
+  await saveSession(req);
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope: "repo",
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  });
+  return res.redirect(303, `https://github.com/login/oauth/authorize?${params}`);
+}
+
+export async function githubCallback(req: Request, res: Response) {
+  const flow = req.session.githubOAuth;
+  const { code, state } = req.query;
+  if (!flow || flow.userId !== req.session.userId || !flow.verifier
+      || typeof state !== "string" || state !== flow.state) {
+    return res.status(400).send("GitHub 연동 요청이 일치하지 않습니다.");
+  }
+
+  const verifier = flow.verifier;
+  delete flow.verifier;
+  await saveSession(req);
+  if (Date.now() - flow.createdAt > 5 * 60_000 || req.query.error
+      || typeof code !== "string" || !code.trim()) {
+    return res.status(400).send("프로필에서 GitHub 연동을 다시 시작해주세요.");
+  }
+
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+  const redirectUri = process.env.GITHUB_REDIRECT_URI;
+  if (!clientId || !clientSecret || !redirectUri) return res.sendStatus(503);
+
+  let token: unknown;
+  let hasRepoScope = false;
+  try {
+    const response = await fetch("https://github.com/login/oauth/access_token", {
+      headers: { Accept: "application/json" },
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (data && typeof data === "object" && "access_token" in data) {
+        token = data.access_token;
+        if ("scope" in data && typeof data.scope === "string") {
+          hasRepoScope = data.scope.split(/[\s,]+/).includes("repo");
+        }
+      }
+    }
+  } catch {
+    return res.status(502).send("GitHub 인증 서버에 연결하지 못했습니다.");
+  }
+  if (typeof token !== "string" || !token.trim()) {
+    return res.status(502).send("GitHub 인증 코드를 확인하지 못했습니다.");
+  }
+
+  // GitHub 응답 대기 중 사용자가 로그아웃하거나 연동을 취소할 수 있다.
+  const sessionExists = await new Promise<boolean>((resolve) => {
+    req.session.reload((err) => resolve(!err));
+  });
+  if (!sessionExists || req.session.userId !== flow.userId
+      || req.session.githubOAuth?.state !== state) {
+    return res.status(400).send("GitHub 연동 요청이 종료되었습니다.");
+  }
+
+  delete req.session.githubOAuth;
+  req.session.githubAccessToken = token;
+  req.session.githubHasRepoScope = hasRepoScope;
+  await saveSession(req);
+  return res.redirect(303, "/profile?github=1");
+}
+
+export function showProfilePage(req: Request, res: Response) {
+  const github = Boolean(req.session.githubAccessToken);
+  const notice = github && req.query.github === "1" ? "GitHub에 연동했습니다." : "";
+  return res.render("profile", {
+    title: "내 프로필", github, hasRepoScope: req.session.githubHasRepoScope, notice,
+  });
+}
+
+export async function logoutGithub(req: Request, res: Response) {
+  delete req.session.githubAccessToken;
+  delete req.session.githubHasRepoScope;
+  delete req.session.githubOAuth;
+  await saveSession(req);
+  return res.redirect(303, "/profile");
+}

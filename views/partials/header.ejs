@@ -10,7 +10,9 @@
             </button>
             <div class="ms-auto me-3 d-flex align-items-center gap-3">
                 <% if (currentUser) { %>
-                    <span class="small d-none d-sm-inline text-white"><%= currentUser.name %>님</span>
+                    <a href="/profile" class="small d-none d-sm-inline text-white">
+                        <%= currentUser.name %>님
+                    </a>
                     <form action="/logout" method="post" class="mb-0">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                         <button class="btn btn-sm btn-outline-light" type="submit">로그아웃</button>

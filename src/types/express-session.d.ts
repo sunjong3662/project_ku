@@ -6,5 +6,14 @@ declare module "express-session" {
         discordStateCreatedAt?: number;
         userId?: string;
         csrfToken?: string;
+
+        githubOAuth?: {
+            userId: string;
+            state: string;
+            verifier?: string;
+            createdAt: number;
+        };
+        githubAccessToken?: string;
+        githubHasRepoScope?: boolean;
     }
 }

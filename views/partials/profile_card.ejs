@@ -1,0 +1,11 @@
+<section class="ku-profile-card" data-profile-card data-theme="<%= profile.theme %>" aria-label="프로필 소개">
+  <div class="ku-profile-cover" aria-hidden="true"></div>
+  <div class="ku-profile-card-body">
+    <% if (profile.avatarUrl) { %><img class="ku-user-avatar ku-profile-avatar" src="<%= profile.avatarUrl %>" alt="" width="72" height="72" referrerpolicy="no-referrer" data-profile-avatar><% } %>
+    <span class="ku-user-avatar ku-profile-avatar ku-avatar-fallback" aria-hidden="true" <%= profile.avatarUrl ? 'hidden' : '' %>><%= Array.from(profile.name)[0] || '?' %></span>
+    <% if (isPage) { %><h1 class="ku-profile-name ku-break" data-profile-name><%= profile.name %></h1><% } else { %><h2 class="ku-profile-name ku-break" data-profile-name><%= profile.name %></h2><% } %>
+    <p class="ku-profile-bio ku-break" data-profile-bio <%= profile.bio ? '' : 'hidden' %>><%= profile.bio %></p>
+    <div class="ku-profile-tags" data-profile-interests><% for (const tag of profile.interests) { %><span class="ku-profile-tag"><%= tag %></span><% } %></div>
+    <a class="ku-profile-website ku-break" data-profile-website href="<%= profile.website || '#' %>" target="_blank" rel="noopener noreferrer" <%= profile.website ? '' : 'hidden' %>><%= profile.websiteLabel %> ↗</a>
+  </div>
+</section>

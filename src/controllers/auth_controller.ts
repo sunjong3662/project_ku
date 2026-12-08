@@ -304,14 +304,6 @@ export async function githubCallback(req: Request, res: Response) {
   return res.redirect(303, "/profile?github=1");
 }
 
-export function showProfilePage(req: Request, res: Response) {
-  const github = Boolean(req.session.githubAccessToken);
-  const notice = github && req.query.github === "1" ? "GitHub에 연동했습니다." : "";
-  return res.render("profile", {
-    title: "내 프로필", github, hasRepoScope: req.session.githubHasRepoScope, notice,
-  });
-}
-
 export async function logoutGithub(req: Request, res: Response) {
   delete req.session.githubAccessToken;
   delete req.session.githubHasRepoScope;

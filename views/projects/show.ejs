@@ -57,13 +57,25 @@
         </div>
       </div>
     </div>
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
+        <span>작업 목록</span>
+        <div class="d-flex gap-3">
+          <a href="/project/<%= project._id %>/task">작업 추가</a>
+          <a href="/project/<%= project._id %>/tasks">전체 보기</a>
+        </div>
+      </div>
+      <div class="card-body">
+        <%- include('../partials/task_list', { tasks }) %>
+      </div>
+    </div>
     <div class="d-flex gap-2 mb-4">
       <a class="btn btn-outline-secondary" href="/projects">목록으로</a>
     </div>
     <details class="card border-danger mb-4">
       <summary class="card-header text-danger">프로젝트 삭제</summary>
       <div class="card-body">
-        <p>이 프로젝트의 정보가 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
+        <p>프로젝트와 그 안의 작업 및 첨부 사진이 함께 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
         <form action="/project/<%= project._id %>" method="post">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <input type="hidden" name="_method" value="DELETE" />

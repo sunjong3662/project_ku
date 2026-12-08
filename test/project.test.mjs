@@ -6,6 +6,7 @@ import session from "express-session";
 import mongoose from "mongoose";
 import { projectRouter } from "../dist/routers/project_router.js";
 import Project from "../dist/models/project_model.js";
+import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
 
 const userA = "507f1f77bcf86cd799439011";
@@ -13,6 +14,10 @@ const userB = "507f1f77bcf86cd799439012";
 const missingUser = "507f1f77bcf86cd799439013";
 const methods = ["find", "findOne", "create", "findOneAndUpdate", "findOneAndDelete"];
 const originalMethods = Object.fromEntries(methods.map((method) => [method, Project[method]]));
+const originalFindTasks = Task.find;
+const originalDeleteTasks = Task.deleteMany;
+const originalTransaction = Project.db.transaction;
+let taskRows;
 const originalFindUser = User.findById;
 let server, baseUrl, store, records, calls, failingMethod;
 
@@ -102,8 +107,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     } });
     Project.create = async (values) => {
       recordCall("create", values);
-      const error = new Project(values).validateSync();
-      if (error) throw error;
+      await new Project(values).validate();
       const record = { ...seed(String(values.owner_id), values.title), ...values };
       records.set(String(record._id), record);
       return record;
@@ -120,6 +124,27 @@ describe("Project CRUD", { concurrency: false }, () => {
       const record = matching(filter)[0];
       if (record) records.delete(String(record._id));
       return record ?? null;
+    };
+
+    taskRows = new Map();
+    Task.find = (filter) => ({ select: () => ({ sort: () => ({ lean: async () =>
+      [...taskRows.values()].filter(task => String(task.project_id) === String(filter.project_id)),
+    }) }) });
+    Project.db.transaction = async (operation) => {
+      const before = new Map(records);
+      try {
+        return await operation({ testTransaction: true });
+      } catch (error) {
+        records = before;
+        throw error;
+      }
+    };
+    Task.deleteMany = async (filter, { session }) => {
+      assert.ok(session.testTransaction);
+      recordCall("deleteTasks", filter);
+      for (const [key, task] of taskRows) {
+        if (String(task.project_id) === String(filter.project_id)) taskRows.delete(key);
+      }
     };
 
     store = new session.MemoryStore();
@@ -143,14 +168,16 @@ describe("Project CRUD", { concurrency: false }, () => {
       res.status(500).render("error", { title: "Error", statusCode: 500, message: "Request failed" });
     });
     server = await new Promise((resolve, reject) => {
-      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-      listener.once("error", reject);
+      const listener = app.listen(0, "127.0.0.1", error => error ? reject(error) : resolve(listener));
     });
     baseUrl = `http://127.0.0.1:${server.address().port}`;
   });
 
   afterEach(async () => {
     for (const method of methods) Project[method] = originalMethods[method];
+    Task.find = originalFindTasks;
+    Task.deleteMany = originalDeleteTasks;
+    Project.db.transaction = originalTransaction;
     User.findById = originalFindUser;
     if (server) {
       server.closeAllConnections();
@@ -205,6 +232,8 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(records.get(id).title, "First project");
     assert.equal(records.get(id).description, "First description");
     assert.equal(String(records.get(id).owner_id), userA);
+    taskRows.set("own", { _id: new mongoose.Types.ObjectId(), project_id: id, title: "My task", deadline: new Date() });
+    taskRows.set("other", { project_id: seed(userB)._id });
     const detail = await request(location, { cookie: auth.cookie });
     assert.equal(detail.status, 200);
     assert.ok((await detail.text()).includes("First project"));
@@ -218,6 +247,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(deleted.status, 303);
     assert.equal(deleted.headers.get("location"), "/projects?deleted=1");
     assert.ok(!records.has(id));
+    assert.deepEqual([...taskRows.keys()], ["other"]);
     assert.equal((await request(`/project/${id}`, { cookie: auth.cookie })).status, 404);
   });
 
@@ -324,6 +354,16 @@ describe("Project CRUD", { concurrency: false }, () => {
       await create(auth, { git_repo_url: url });
     }
     assert.equal(records.size, 4);
+  });
+
+  it("rolls back a project deletion when removing its tasks fails", async () => {
+    const auth = await authenticated();
+    const { id } = await create(auth);
+    failingMethod = "deleteTasks";
+    const response = await request(`/project/${id}`, { cookie: auth.cookie, method: "DELETE",
+      form: { _csrf: auth.csrf } });
+    assert.equal(response.status, 500);
+    assert.ok(records.has(id));
   });
 
   it("checks the project owner before returning repository commits", async () => {

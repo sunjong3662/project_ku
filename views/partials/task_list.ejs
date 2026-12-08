@@ -1,0 +1,23 @@
+<% if (!tasks.length) { %>
+  <p class="text-muted mb-0">아직 등록된 작업이 없습니다.</p>
+<% } else { %>
+  <ul class="list-group list-group-flush">
+    <% const now = new Date(); %>
+    <% tasks.forEach(task => { %>
+      <% const overdue = !task.is_done && new Date(task.deadline) < now; %>
+      <% const date = task.is_done ? task.complete_date : task.deadline; %>
+      <li class="list-group-item">
+        <a href="/task/<%= task._id %>"
+          class="d-flex justify-content-between gap-2 text-decoration-none <%= overdue ? 'fw-bold text-danger' : '' %>">
+          <span class="<%= task.is_done ? 'text-decoration-line-through' : '' %>"><%= task.title %></span>
+          <span>
+            <% if (date) { %>
+              <%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
+            <% } %>
+            <%= task.is_done ? '완료' : '까지' %>
+          </span>
+        </a>
+      </li>
+    <% }) %>
+  </ul>
+<% } %>

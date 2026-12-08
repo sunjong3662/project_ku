@@ -1,0 +1,20 @@
+<div id="commit-options" data-branch="<%= branch %>">
+  <% if (branch) { %>
+    <% const available = commits.filter(commit =>
+      !task.commits?.some(saved => saved.startsWith(commit.sha + ': '))); %>
+    <% if (available.length) { %>
+      <p class="form-text mb-1" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
+      <ul id="commits" class="list-group" aria-labelledby="commit-help">
+        <% available.forEach(commit => { %>
+          <li class="font-monospace list-group-item">
+            <input class="form-check-input me-1" type="checkbox" name="commits"
+              id="commit-<%= commit.sha %>" value="<%= commit.sha %>">
+            <label class="form-check-label text-break" for="commit-<%= commit.sha %>"><%= commit.sha.slice(0, 7) %>: <%= commit.commit.message %></label>
+          </li>
+        <% }) %>
+      </ul>
+    <% } else if (!githubError) { %>
+      <p class="form-text mb-0">이 브랜치에서 추가할 커밋이 없습니다.</p>
+    <% } %>
+  <% } %>
+</div>

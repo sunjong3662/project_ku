@@ -1,6 +1,7 @@
-import type { Request, Response, NextFunction } from "express";
+import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Project, { projectRepository, repositoryFromUrl } from "../models/project_model.js";
+import Task from "../models/task_model.js";
 import {
   getCommits, getRepositories, GitHubApiError, isGitHubRepository,
 } from "../module/github_module.js";
@@ -99,11 +100,13 @@ export async function getProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
 
+  const tasks = await Task.find({ project_id: project._id })
+    .select("title deadline is_done complete_date").sort({ deadline: 1 }).lean();
   const notice = req.query.created === "1" ? "프로젝트를 만들었습니다."
     : req.query.updated === "1" ? "프로젝트를 수정했습니다." : "";
   return res.render("projects/show", {
     title: project.title, project: { ...project, git_repo: projectRepository(project) },
-    notice,
+    tasks, notice,
   });
 }
 
@@ -128,22 +131,19 @@ export async function updateProject(req: Request, res: Response) {
   return res.redirect(303, `/project/${project._id}?updated=1`);
 }
 
-export const deleteProject = async (req: Request, res: Response, next: NextFunction) => {
-    const id = req.params.id;
-    if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id)) {
-        return projectNotFound(res);
-    }
+export async function deleteProject(req: Request, res: Response) {
+  const filter = ownerFilter(req);
+  if (!filter) return projectNotFound(res);
 
-    try {
-        const project = await Project.findOneAndDelete({ _id: new mongoose.Types.ObjectId(id), owner_id: new mongoose.Types.ObjectId(req.session.userId!) });
-        if (!project) {
-            return projectNotFound(res);
-        }
-        res.redirect(303, "/projects?deleted=1");
-    } catch (err) {
-        next(err);
-    }
-};
+  const removed = await Project.db.transaction(async session => {
+    const project = await Project.findOneAndDelete(filter, { session });
+    if (!project) return false;
+    await Task.deleteMany({ project_id: project._id }, { session });
+    return true;
+  });
+  if (!removed) return projectNotFound(res);
+  return res.redirect(303, "/projects?deleted=1");
+}
 
 export async function getProjectCommits(req: Request, res: Response) {
   const project = await findOwnedProject(req);

@@ -31,3 +31,6 @@ README*
 # 운영체제 생성 파일
 .DS_Store
 Thumbs.db
+
+# 사용자 첨부 파일
+public/uploads/

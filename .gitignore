@@ -23,6 +23,22 @@ coverage/
 # 로컬 인계 자료
 /.handoff/
 
+# 로컬 도구 설정과 작업 지침
+.codex/
+.agents/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+AGENTS.override.md
+AGENT.md
+agents.md
+agent.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+
 # 운영체제 생성 파일
 .DS_Store
 Thumbs.db

@@ -7,7 +7,7 @@
 - Release tag: https://github.com/twbs/bootstrap/tree/v6.0.0-alpha.2
 - Package source commit: `03f96cae5c9f8c66908d684a19ac1ac6897870ab`
 - License: MIT. Full notice is retained in `public/vendor/bootstrap/LICENSE`.
-- Copyright: Bootstrap Authors and Twitter, Inc., as recorded in the license.
+- Copyright: 2011–2026 The Bootstrap Authors, as recorded in the license.
 
 CSS and the ESM JavaScript bundle are served from the installed package's
 `dist` directory through `/vendor/bootstrap`. They are not loaded from a CDN.

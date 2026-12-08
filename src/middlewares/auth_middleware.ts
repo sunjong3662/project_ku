@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import User from "../models/user_model.js";
+import { getDiscordAvatarUrl } from "../module/discord_module.js";
 
 export const requireLogin = async (req: Request, res: Response, next: NextFunction) => {
     const userId = req.session.userId;
@@ -28,7 +29,10 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
         if (!req.session.csrfToken) {
             req.session.csrfToken = randomBytes(32).toString("hex");
         }
-        res.locals.currentUser = user;
+        res.locals.currentUser = {
+            ...user,
+            avatarUrl: getDiscordAvatarUrl(user.discord_id, user.avatar),
+        };
         res.locals.csrfToken = req.session.csrfToken;
         res.set("Cache-Control", "no-store");
         next();

@@ -1,43 +1,64 @@
 <%- include('head') %>
-    <body class="sb-nav-fixed">
-        <nav class="sb-topnav navbar navbar-expand navbar-dark bg-dark ku-topnav">
-            <a class="navbar-brand ps-3 d-flex align-items-center gap-2" href="/projects">
-                <img src="/images/project-ku-icon.png" alt="" width="36" height="36" />
-                <span>Project: KU</span>
-            </a>
-            <button class="btn btn-link btn-sm order-1 order-lg-0 me-4 me-lg-0" id="sidebarToggle" type="button" aria-label="메뉴 열기 또는 닫기" aria-controls="layoutSidenav_nav">
-                <span aria-hidden="true">&#9776;</span>
-            </button>
-            <div class="ms-auto me-3 d-flex align-items-center gap-3">
-                <% if (currentUser) { %>
-                    <a href="/profile" class="small d-none d-sm-inline text-white">
-                        <%= currentUser.name %>님
+<body>
+    <a class="visually-hidden-focusable ku-skip-link" href="#main-content">본문으로 바로가기</a>
+    <%- include('icons') %>
+    <div class="ku-workspace">
+        <aside class="ku-sidebar">
+            <dialog class="lg:drawer drawer-start ku-navigation" id="workspaceNavigation" aria-labelledby="navigationTitle">
+                <div class="drawer-header lg:d-none">
+                    <h2 class="drawer-title fs-lg" id="navigationTitle">프로젝트 메뉴</h2>
+                    <button class="btn-close" type="button" data-bs-dismiss="drawer" aria-label="메뉴 닫기"></button>
+                </div>
+                <div class="drawer-body d-flex flex-column">
+                    <a class="ku-brand" href="/projects">
+                        <img src="/images/project-ku-icon.png" alt="" width="36" height="36" />
+                        <span>Project: KU</span>
                     </a>
-                    <form action="/logout" method="post" class="mb-0">
-                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                        <button class="btn btn-sm btn-outline-light" type="submit">로그아웃</button>
-                    </form>
-                <% } else { %>
-                    <a class="btn btn-sm btn-outline-light" href="/login">로그인</a>
-                <% } %>
-            </div>
-        </nav>
-        <div id="layoutSidenav">
-            <div id="layoutSidenav_nav">
-                <nav class="sb-sidenav accordion sb-sidenav-dark ku-sidenav" id="sidenavAccordion">
-                    <div class="sb-sidenav-menu">
-                        <div class="nav">
-                            <div class="sb-sidenav-menu-heading">프로젝트 관리</div>
-                            <a class="nav-link <%= activePage === 'projects' ? 'active' : '' %>" href="/projects">내 프로젝트들</a>
-                            <a class="nav-link <%= activePage === 'create' ? 'active' : '' %>" href="/project">프로젝트 만들기</a>
-                        </div>
-                    </div>
-                    <div class="sb-sidenav-footer">
-                        <div class="small">로그인한 사용자</div>
-                        <%= currentUser ? currentUser.name : '로그인이 필요합니다' %>
-                    </div>
-                </nav>
-            </div>
-            <div id="layoutSidenav_content">
-                <main>
-                    <div class="container-fluid px-4">
+                    <nav aria-label="주 메뉴">
+                        <ul class="nav flex-column ku-navigation-links">
+                            <li class="nav-item">
+                                <a class="nav-link <%= activePage === 'projects' ? 'active' : '' %>" href="/projects" <%- activePage === 'projects' ? 'aria-current="page"' : '' %>>
+                                    <svg class="ku-icon" aria-hidden="true"><use href="#ku-grid" /></svg>내 프로젝트들
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link <%= activePage === 'create' ? 'active' : '' %>" href="/project" <%- activePage === 'create' ? 'aria-current="page"' : '' %>>
+                                    <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>프로젝트 만들기
+                                </a>
+                            </li>
+                        </ul>
+                    </nav>
+                    <div class="ku-sidebar-bottom"><a class="nav-link" href="/profile">내 프로필 · GitHub 연동</a></div>
+                </div>
+            </dialog>
+        </aside>
+        <div class="ku-main-column">
+            <header class="ku-topbar">
+                <div class="d-flex align-items-center gap-5">
+                    <button class="btn-text theme-secondary btn-icon lg:d-none" type="button" data-bs-toggle="drawer" data-bs-target="#workspaceNavigation" aria-controls="workspaceNavigation" aria-label="메뉴 열기">
+                        <svg class="ku-icon" aria-hidden="true"><use href="#ku-list" /></svg>
+                    </button>
+                    <span class="ku-topbar-title fg-secondary">프로젝트 관리</span>
+                </div>
+                <div class="d-flex align-items-center gap-5 ku-account-actions">
+                    <% if (currentUser) { %>
+                        <button class="btn-text theme-secondary ku-user-profile" type="button" id="accountMenuButton" data-bs-toggle="menu" data-bs-placement="bottom-end" data-bs-offset="0,8" aria-expanded="false" aria-haspopup="menu" aria-controls="accountMenu" aria-label="<%= currentUser.name %>님 메뉴">
+                            <% if (currentUser.avatarUrl) { %>
+                                <img class="ku-user-avatar" src="<%= currentUser.avatarUrl %>" alt="" width="28" height="28" decoding="async" referrerpolicy="no-referrer" data-profile-avatar />
+                            <% } %>
+                            <span class="ku-user-avatar ku-avatar-fallback" aria-hidden="true" <%= currentUser.avatarUrl ? 'hidden' : '' %>><%= Array.from(currentUser.name)[0] || '?' %></span>
+                            <span class="ku-user-name"><%= currentUser.name %>님</span>
+                            <span class="ku-account-caret" aria-hidden="true">▾</span>
+                        </button>
+                        <form action="/logout" method="post" class="menu ku-account-menu" id="accountMenu" role="menu" aria-labelledby="accountMenuButton">
+                            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                            <a class="menu-item" href="/profile" role="menuitem">내 프로필</a>
+                            <hr class="menu-divider" />
+                            <button class="menu-item" type="submit" role="menuitem">로그아웃</button>
+                        </form>
+                    <% } else { %>
+                        <a class="btn-outline theme-secondary btn-sm" href="/login">로그인</a>
+                    <% } %>
+                </div>
+            </header>
+            <main class="ku-content" id="main-content">

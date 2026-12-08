@@ -1,90 +1,82 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
-<h1 class="mt-4">작업 수정</h1>
-<ol class="breadcrumb mb-4">
-  <li class="breadcrumb-item"><a href="/projects">내 프로젝트들</a></li>
-  <li class="breadcrumb-item"><a href="/project/<%= task.project_id %>">프로젝트 상세</a></li>
-  <li class="breadcrumb-item"><a href="/project/<%= task.project_id %>/tasks">작업 목록</a></li>
-  <li class="breadcrumb-item"><a href="/task/<%= task._id %>">작업 상세</a></li>
-  <li class="breadcrumb-item active">작업 수정</li>
+<h1 class="mt-7">작업 수정</h1>
+<ol class="breadcrumb mb-7">
+<li class="breadcrumb-item"><a class="breadcrumb-link" href="/projects">내 프로젝트들</a></li>
+<li class="breadcrumb-divider" aria-hidden="true"></li>
+<li class="breadcrumb-item"><a class="breadcrumb-link" href="/task/<%= task._id %>">작업 상세</a></li>
+<li class="breadcrumb-divider" aria-hidden="true"></li>
+<li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">작업 수정</span></li>
 </ol>
 <div class="row">
-  <div class="col-xl-8 col-lg-10">
-    <div class="card mb-4">
+  <div class="xl:col-8 lg:col-10">
+    <div class="card mb-7">
       <div class="card-header">작업 정보</div>
-      <div class="card-body p-4">
+      <div class="card-body p-7">
         <form id="branch-query" action="/task/<%= task._id %>/edit" method="get"></form>
-        <form action="/task/<%= task._id %>?_method=PUT" method="post" enctype="multipart/form-data">
+        <form class="ku-task-form" action="/task/<%= task._id %>?_method=PUT" method="post" enctype="multipart/form-data">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="version" value="<%= task.__v ?? 0 %>">
           <input type="hidden" name="editCommits" value="1">
           <input type="hidden" id="selected-branch" name="branch" value="<%= branch %>">
-          <div class="table-responsive mb-3">
-            <table class="table align-middle mb-0 ku-project-info">
-              <tbody>
-                <tr>
-                  <th scope="row"><label for="taskTitle">작업명</label></th>
-                  <td><input class="form-control" id="taskTitle" name="title"
-                    value="<%= task.title %>" maxlength="100" required></td>
-                </tr>
-                <tr>
-                  <th scope="row"><label for="status">진행 여부</label></th>
-                  <td>
-                    <select class="form-select" name="status" id="status">
-                      <option value="pending" <%= task.is_done ? '' : 'selected' %>>미완료</option>
-                      <option value="done" <%= task.is_done ? 'selected' : '' %>>완료</option>
-                    </select>
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row"><label for="taskDeadline">마감 기한</label></th>
-                  <td>
-                    <input class="form-control" id="taskDeadline" name="deadline"
-                      type="datetime-local" value="<%= deadline %>" required>
-                    <span class="form-text">한국 시간 기준</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="ku-task-fields mb-7">
+            <div class="form-field ku-task-field-wide">
+              <label for="taskTitle">작업명</label>
+              <input class="form-control" id="taskTitle" name="title"
+                value="<%= task.title %>" maxlength="100" required>
+            </div>
+            <div class="form-field">
+              <label for="status">진행 여부</label>
+              <select class="form-control" name="status" id="status">
+                <option value="pending" <%= task.is_done ? '' : 'selected' %>>미완료</option>
+                <option value="done" <%= task.is_done ? 'selected' : '' %>>완료</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="taskDeadline">마감 기한</label>
+              <input class="form-control" id="taskDeadline" name="deadline"
+                type="datetime-local" value="<%= deadline %>" aria-describedby="deadline-help" required>
+              <span class="form-text" id="deadline-help">한국 시간 기준</span>
+            </div>
           </div>
-          <div class="form-floating mb-3">
+          <div class="form-field mb-7">
+            <label for="memo">작업 메모</label>
             <textarea class="form-control" id="memo" name="memo" maxlength="500"
               placeholder="작업 메모"><%= task.memo || '' %></textarea>
-            <label for="memo">작업 메모</label>
           </div>
-          <div class="mb-4">
+          <div class="mb-7">
             <label for="photo" class="form-label">작업 사진 첨부</label>
             <input name="photo" class="form-control" type="file" id="photo"
               accept="image/jpeg,image/png,image/gif,image/webp">
             <div class="form-text">최대 5 MiB. 새 사진을 선택하면 기존 사진을 교체합니다.</div>
           </div>
           <% if (task.commits?.length) { %>
-            <fieldset class="mb-4">
-              <legend class="form-label fs-6">저장된 커밋</legend>
+            <fieldset class="mb-7">
+              <legend class="form-label fs-md">저장된 커밋</legend>
               <ul class="list-group">
                 <% task.commits.forEach((commit, index) => { %>
                   <li class="font-monospace list-group-item">
-                    <input class="form-check-input me-1" type="checkbox"
+                    <input class="check me-1" type="checkbox"
                       id="saved-<%= index %>" name="keptCommits" value="<%= index %>" checked>
-                    <label class="form-check-label text-break" for="saved-<%= index %>"><%= commit.replace(/^([a-f0-9]{7})[a-f0-9]{33}: /, '$1: ') %></label>
+                    <label class="text-break" for="saved-<%= index %>"><%= commit.replace(/^([a-f0-9]{7})[a-f0-9]{33}: /, '$1: ') %></label>
                   </li>
                 <% }) %>
               </ul>
             </fieldset>
           <% } %>
-          <div class="mb-4">
+          <div class="mb-7">
             <% if (branches.length) { %>
               <label for="branch" class="form-label">작업 커밋 선택</label>
               <p class="form-text mb-1" id="branch-help">커밋을 조회할 브랜치를 선택해주세요.</p>
               <select id="branch" form="branch-query" name="branch"
-                class="form-select mb-3" aria-describedby="branch-help">
+                class="form-control mb-5" aria-describedby="branch-help">
                 <% branches.forEach(item => { %>
                   <option value="<%= item.name %>" <%= item.name === branch ? 'selected' : '' %>><%= item.name %></option>
                 <% }) %>
               </select>
               <button type="submit" form="branch-query" id="load-commits"
-                class="btn btn-outline-primary btn-sm mb-3">커밋 조회</button>
+                class="btn-outline theme-primary btn-sm mb-5">커밋 조회</button>
             <% } %>
-            <p id="commit-error" class="alert alert-warning" role="status"
+            <p id="commit-error" class="alert theme-warning" role="status"
               <%= githubError ? '' : 'hidden' %>><%= githubError %></p>
             <div id="loading" class="d-none justify-content-center">
               <div class="spinner-border" role="status">
@@ -93,9 +85,9 @@
             </div>
             <%- include('../partials/task_commit_options', { task, branch, commits, githubError }) %>
           </div>
-          <div class="d-flex gap-2">
-            <button id="save-task" class="btn btn-primary" type="submit">저장</button>
-            <a class="btn btn-outline-secondary" href="/task/<%= task._id %>">취소</a>
+          <div class="d-flex gap-3">
+            <button id="save-task" class="btn-solid theme-primary" type="submit">저장</button>
+            <a class="btn-outline theme-secondary" href="/task/<%= task._id %>">취소</a>
           </div>
         </form>
       </div>

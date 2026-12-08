@@ -1,40 +1,41 @@
 # Third-party notices
 
-## Start Bootstrap — SB Admin
+## Bootstrap 6
 
-- Version: 7.0.7
+- Version: `6.0.0-alpha.2`, pinned exactly in `package.json` and `package-lock.json`.
+- Repository: https://github.com/twbs/bootstrap
+- Release tag: https://github.com/twbs/bootstrap/tree/v6.0.0-alpha.2
+- Package source commit: `03f96cae5c9f8c66908d684a19ac1ac6897870ab`
+- License: MIT. Full notice is retained in `public/vendor/bootstrap/LICENSE`.
+- Copyright: Bootstrap Authors and Twitter, Inc., as recorded in the license.
+
+CSS and the ESM JavaScript bundle are served from the installed package's
+`dist` directory through `/vendor/bootstrap`. They are not loaded from a CDN.
+The JavaScript bundle includes its Floating UI and calendar dependencies.
+
+## Bootstrap official examples
+
+The following source files at `v6.0.0-alpha.2` provide the page structure:
+
+- Dashboard: https://github.com/twbs/bootstrap/blob/v6.0.0-alpha.2/site/src/assets/examples/dashboard/index.astro
+- Sidebars: https://github.com/twbs/bootstrap/blob/v6.0.0-alpha.2/site/src/assets/examples/sidebars/index.astro
+- List groups: https://github.com/twbs/bootstrap/blob/v6.0.0-alpha.2/site/src/assets/examples/list-groups/index.astro
+- Sign-in: https://github.com/twbs/bootstrap/blob/v6.0.0-alpha.2/site/src/assets/examples/sign-in/index.astro
+
+The responsive Drawer navigation, sidebar links, list rows and sign-in
+container are adapted into EJS and connected to Project KU routes and data.
+The grid, file-earmark, plus-circle and list SVG symbols are copied from
+these examples, with their IDs prefixed for this app. Charts, demo data,
+unrelated navigation and external scripts are omitted.
+
+Project-specific styles are in `public/css/project-ku.css`.
+
+## Retained legacy files
+
+The original SB Admin 7.0.7 files remain under `public/vendor/sb-admin`
+but are no longer referenced by the current views. Their MIT licenses and
+Bootstrap 5.2.3 copyright notices are preserved.
+
 - Repository: https://github.com/StartBootstrap/startbootstrap-sb-admin
 - Source commit: `adde34b9616b9840c4da756323131f59ac445090`
-- License: MIT; full notice is retained in `public/vendor/sb-admin/LICENSE`.
-- Copyright: 2013–2023 Start Bootstrap LLC
-
-The page structure is adapted from these original HTML files at the pinned commit:
-
-- https://github.com/StartBootstrap/startbootstrap-sb-admin/blob/adde34b9616b9840c4da756323131f59ac445090/dist/index.html
-- https://github.com/StartBootstrap/startbootstrap-sb-admin/blob/adde34b9616b9840c4da756323131f59ac445090/dist/login.html
-
-The original fixed navbar, sidebar, page-content wrapper, card/table layout,
-floating form fields and authentication-card layout were split into EJS views.
-Labels and links were replaced with Project KU routes and user-owned project
-data. Demo charts, sample employee data, search, account-registration links,
-Font Awesome and external CDN dependencies were removed. Color and content
-adjustments are separate in `public/css/project-ku.css`.
-
-These vendor files are retained unchanged from that commit:
-
-- `public/vendor/sb-admin/css/styles.css`
-- `public/vendor/sb-admin/js/scripts.js`
-
-## Bootstrap
-
-The original SB Admin stylesheet includes Bootstrap 5.2.3.
-
-- Repository: https://github.com/twbs/bootstrap
-- Source license: https://github.com/twbs/bootstrap/blob/v5.2.3/LICENSE
-- License: MIT; full notice is retained in
-  `public/vendor/sb-admin/BOOTSTRAP-LICENSE`.
-- Copyright: 2011–2022 The Bootstrap Authors
-
-The vendor stylesheet retains its original Bootstrap copyright header.
-No additional Bootstrap JavaScript components are used; sidebar toggling uses
-the original SB Admin script.
+- Notices: `public/vendor/sb-admin/LICENSE` and `BOOTSTRAP-LICENSE`.

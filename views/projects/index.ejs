@@ -1,83 +1,86 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
-                        <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mt-4 mb-3">
-                            <h1 class="mb-0">내 프로젝트들</h1>
-                            <a class="btn btn-primary" href="/project">프로젝트 만들기</a>
-                        </div>
-                        <ol class="breadcrumb mb-4">
-                            <li class="breadcrumb-item active">내 프로젝트들</li>
-                        </ol>
-                        <% if (notice) { %>
-                            <div class="alert alert-success" role="status"><%= notice %></div>
-                        <% } %>
-                        <% if (totalCount > 0) { %>
-                            <form class="row g-3 align-items-end mb-4" action="/projects" method="get" role="search" aria-label="내 프로젝트 찾기">
-                                <div class="col-md-6">
-                                    <label class="form-label" for="projectSearch">프로젝트 검색</label>
-                                    <input class="form-control" id="projectSearch" name="q" type="search" value="<%= search %>" placeholder="프로젝트 이름이나 설명" maxlength="100" />
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label" for="projectSort">정렬</label>
-                                    <select class="form-select" id="projectSort" name="sort">
-                                        <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>최신 생성순</option>
-                                        <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>오래된 생성순</option>
-                                        <option value="title" <%= sort === 'title' ? 'selected' : '' %>>이름순</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-3 d-flex gap-2">
-                                    <button class="btn btn-primary" type="submit">찾기</button>
-                                    <% if (search || sort !== 'newest') { %>
-                                        <a class="btn btn-outline-secondary" href="/projects">초기화</a>
-                                    <% } %>
-                                </div>
-                            </form>
-                            <p class="small text-muted mb-3"><%= search ? '검색 결과 ' + resultCount + '개 · 전체 ' + totalCount + '개' : '전체 ' + totalCount + '개' %></p>
-                        <% } %>
-                        <% if (totalCount === 0) { %>
-                            <div class="card mb-4">
-                                <div class="card-body text-center py-5">
-                                    <h2 class="h5">아직 등록한 프로젝트가 없어요.</h2>
-                                    <p class="text-muted mb-4">프로젝트명과 설명을 적어 첫 프로젝트를 만들어보세요.</p>
-                                    <a class="btn btn-primary" href="/project">첫 프로젝트 만들기</a>
-                                </div>
-                            </div>
-                        <% } else if (resultCount === 0) { %>
-                            <div class="card mb-4">
-                                <div class="card-body py-4">
-                                    <h2 class="h5">검색한 프로젝트가 없어요.</h2>
-                                    <p class="text-muted mb-3">이름이나 설명의 다른 단어로 검색해보세요.</p>
-                                    <a href="/projects">내 프로젝트 전체 보기</a>
-                                </div>
-                            </div>
-                        <% } else { %>
-                            <div class="row">
-                                <% projects.forEach((project) => { %>
-                                    <div class="col-xl-4 col-md-6 mb-4">
-                                        <div class="card h-100 ku-project-card">
-                                            <div class="card-body">
-                                                <h2 class="h5 ku-break"><a href="/project/<%= project._id %>"><%= project.title %></a></h2>
-                                                <p class="text-muted ku-project-summary"><%= project.description ? project.description.slice(0, 120) : '아직 설명이 없습니다.' %><%= project.description && project.description.length > 120 ? '…' : '' %></p>
-                                                <p class="small text-muted mb-0">작성일 <time datetime="<%= new Date(project.created_at).toISOString() %>"><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></time></p>
-                                            </div>
-                                            <div class="card-footer d-flex align-items-center justify-content-between gap-2">
-                                                <a class="small" href="/project/<%= project._id %>">프로젝트 보기</a>
-                                                <% if (project.git_repo) { %>
-                                                    <a class="small" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
-                                                <% } %>
-                                            </div>
-                                        </div>
-                                    </div>
-                                <% }); %>
-                            </div>
-                        <% } %>
-                        <% if (totalPages > 1) { %>
-                            <nav class="d-flex align-items-center gap-3 flex-wrap mb-4" aria-label="프로젝트 페이지">
-                                <% if (page > 1) { %>
-                                    <a class="btn btn-outline-secondary btn-sm" href="<%= pageUrl(page - 1) %>" rel="prev">이전</a>
-                                <% } %>
-                                <span class="small text-muted"><%= page %> / <%= totalPages %> 페이지</span>
-                                <% if (page < totalPages) { %>
-                                    <a class="btn btn-outline-secondary btn-sm" href="<%= pageUrl(page + 1) %>" rel="next">다음</a>
-                                <% } %>
-                            </nav>
-                        <% } %>
+<div class="ku-page-heading">
+    <div>
+        <h1>내 프로젝트들</h1>
+        <p class="fg-secondary mb-0">작업할 프로젝트를 선택하세요.</p>
+    </div>
+    <a class="btn-solid theme-primary" href="/project">
+        <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>프로젝트 만들기
+    </a>
+</div>
+<% if (notice) { %>
+    <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+<% } %>
+<% if (totalCount > 0) { %>
+    <form class="ku-project-filters" action="/projects" method="get" role="search" aria-label="내 프로젝트 찾기">
+        <div class="form-field">
+            <label for="projectSearch">프로젝트 검색</label>
+            <input class="form-control" id="projectSearch" name="q" type="search" value="<%= search %>" placeholder="프로젝트 이름이나 설명" maxlength="100" />
+        </div>
+        <div class="form-field">
+            <label for="projectSort">정렬</label>
+            <select class="form-control" id="projectSort" name="sort">
+                <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>최신 생성순</option>
+                <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>오래된 생성순</option>
+                <option value="title" <%= sort === 'title' ? 'selected' : '' %>>이름순</option>
+            </select>
+        </div>
+        <div class="d-flex gap-3 ku-filter-actions">
+            <button class="btn-outline theme-secondary" type="submit">찾기</button>
+            <% if (search || sort !== 'newest') { %>
+                <a class="btn-text theme-secondary" href="/projects">초기화</a>
+            <% } %>
+        </div>
+    </form>
+    <p class="ku-list-count fg-secondary"><%= search ? '검색 결과 ' + resultCount + '개 · 전체 ' + totalCount + '개' : '전체 ' + totalCount + '개' %></p>
+<% } %>
+<% if (totalCount === 0) { %>
+    <section class="ku-empty-state">
+        <svg class="ku-empty-icon" aria-hidden="true"><use href="#ku-grid" /></svg>
+        <h2 class="fs-lg">아직 등록한 프로젝트가 없어요.</h2>
+        <p class="fg-secondary">프로젝트명과 설명을 적어 첫 프로젝트를 만들어보세요.</p>
+        <a class="btn-solid theme-primary" href="/project">첫 프로젝트 만들기</a>
+    </section>
+<% } else if (resultCount === 0) { %>
+    <section class="ku-empty-state">
+        <h2 class="fs-lg">검색한 프로젝트가 없어요.</h2>
+        <p class="fg-secondary">이름이나 설명의 다른 단어로 검색해보세요.</p>
+        <a class="btn-outline theme-secondary" href="/projects">내 프로젝트 전체 보기</a>
+    </section>
+<% } else { %>
+    <div class="list-group ku-project-list" aria-label="프로젝트 목록">
+        <% projects.forEach((project) => { %>
+            <article class="list-group-item ku-project-row">
+                <a class="ku-project-open" href="/project/<%= project._id %>">
+                    <span class="ku-project-mark" aria-hidden="true"><svg class="ku-icon"><use href="#ku-file-earmark" /></svg></span>
+                    <div class="ku-project-copy">
+                        <h2><%= project.title %></h2>
+                        <p><%= project.description ? project.description.slice(0, 120) : '아직 설명이 없습니다.' %><%= project.description && project.description.length > 120 ? '…' : '' %></p>
+                    </div>
+                    <span class="ku-project-arrow" aria-hidden="true">↗</span>
+                    <span class="visually-hidden">프로젝트 보기</span>
+                </a>
+                <div class="ku-project-meta">
+                    <% if (project.git_repo) { %>
+                        <a href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer"><span class="fg-secondary">GitHub</span> <%= project.git_repo %></a>
+                    <% } else { %>
+                        <span class="fg-secondary">연결한 저장소 없음</span>
+                    <% } %>
+                    <span class="fg-secondary">작성일 <time datetime="<%= new Date(project.created_at).toISOString() %>"><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></time></span>
+                </div>
+            </article>
+        <% }); %>
+    </div>
+<% } %>
+<% if (totalPages > 1) { %>
+    <nav class="ku-pagination" aria-label="프로젝트 페이지">
+        <% if (page > 1) { %>
+            <a class="btn-outline theme-secondary btn-sm" href="<%= pageUrl(page - 1) %>" rel="prev">이전</a>
+        <% } %>
+        <span class="fg-secondary"><%= page %> / <%= totalPages %> 페이지</span>
+        <% if (page < totalPages) { %>
+            <a class="btn-outline theme-secondary btn-sm" href="<%= pageUrl(page + 1) %>" rel="next">다음</a>
+        <% } %>
+    </nav>
+<% } %>
 <%- include('../partials/footer') %>

@@ -8,32 +8,38 @@ import {
 
 function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
   const input = body.git_repo;
-  const oldUrl = body.git_repo_url;
+  const url = body.git_repo_url;
   const values = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     description: typeof body.description === "string" ? body.description.trim() : "",
     git_repo: typeof input === "string" ? input.trim() : currentRepo,
+    git_repo_url: typeof url === "string" ? url.trim() : "",
   };
-
-  let error = "";
-  if (typeof body.title !== "string"
-      || (body.description !== undefined && typeof body.description !== "string")
-      || (input !== undefined && typeof input !== "string")
-      || (oldUrl !== undefined && typeof oldUrl !== "string")) {
-    error = "입력 내용을 확인해주세요.";
-  } else if (!values.title || values.title.length > 100) {
-    error = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
-  } else if (values.description.length > 2000) {
-    error = "프로젝트 설명은 2000자 이하로 입력해주세요.";
-  } else if (input === undefined && typeof oldUrl === "string") {
-    values.git_repo = repositoryFromUrl(oldUrl.trim());
-    if (oldUrl.trim() && !values.git_repo) {
-      error = "GitHub 저장소의 HTTPS 주소를 확인해주세요.";
-    }
-  } else if (values.git_repo && !isGitHubRepository(values.git_repo)) {
-    error = "GitHub 저장소는 사용자/저장소 형식으로 입력해주세요.";
+  const errors: Record<string, string> = {};
+  if (typeof body.title !== "string" || !values.title || values.title.length > 100) {
+    errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
-  return { values, error };
+  if ((body.description !== undefined && typeof body.description !== "string")
+      || values.description.length > 2000) {
+    errors.description = "프로젝트 설명은 2000자 이하의 글로 입력해주세요.";
+  }
+  if ((input !== undefined && typeof input !== "string")
+      || (values.git_repo && !isGitHubRepository(values.git_repo))) {
+    errors.git_repo = "GitHub 저장소는 사용자/저장소 형식으로 선택해주세요.";
+  }
+
+  const manualRepo = repositoryFromUrl(values.git_repo_url);
+  if ((url !== undefined && typeof url !== "string")
+      || values.git_repo_url.length > 300 || (values.git_repo_url && !manualRepo)) {
+    errors.git_repo_url = "GitHub 저장소 주소는 https://github.com/사용자/저장소 형식으로 입력해주세요.";
+  }
+  // URL 필드만 보내는 기존 폼은 빈 값으로도 연결을 해제할 수 있다.
+  const repo = values.git_repo_url || (url !== undefined && input === undefined)
+    ? manualRepo : values.git_repo;
+  return {
+    values, errors,
+    fields: { title: values.title, description: values.description, git_repo: repo },
+  };
 }
 
 const projectNotFound = (res: Response) => res.status(404).render("error", {
@@ -58,7 +64,7 @@ type ProjectRecord = NonNullable<Awaited<ReturnType<typeof findOwnedProject>>>;
 
 async function renderForm(
   req: Request, res: Response, project: ProjectRecord | null,
-  values: ReturnType<typeof readProjectForm>["values"], error = "",
+  values: ReturnType<typeof readProjectForm>["values"], errors: Record<string, string> = {},
 ) {
   let repos: Awaited<ReturnType<typeof getRepositories>> = [];
   let repoNotice = "";
@@ -68,31 +74,51 @@ async function renderForm(
     if (!(err instanceof GitHubApiError)) throw err;
     repoNotice = "GitHub 저장소 목록을 불러오지 못했습니다.";
   }
+  const error = Object.keys(errors).length > 0;
   return res.status(error ? 400 : 200).render("projects/form", {
     title: project ? "프로젝트 수정" : "새 프로젝트",
     mode: project ? "edit" : "create",
-    project, values, error, repos, repoNotice,
+    project, values, errors, error, repos, repoNotice,
   });
 }
 
 export async function getProjects(req: Request, res: Response) {
   const projects = await Project.find({ owner_id: req.session.userId! })
     .sort({ created_at: -1 }).lean();
+  const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const sort = req.query.sort === "oldest" || req.query.sort === "title"
+    ? req.query.sort : "newest";
+  const keyword = search.toLocaleLowerCase("ko-KR");
+  const filtered = projects.filter(project =>
+    `${project.title}\n${project.description}`.toLocaleLowerCase("ko-KR").includes(keyword));
+  if (sort === "oldest") filtered.reverse();
+  if (sort === "title") filtered.sort((a, b) => a.title.localeCompare(b.title, "ko-KR"));
+
+  const pageSize = 9;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const requested = typeof req.query.page === "string" && /^\d+$/.test(req.query.page)
+    ? Number(req.query.page) : 1;
+  const page = Math.min(totalPages, Math.max(1, requested));
+  const pageUrl = (page: number) =>
+    `/projects?${new URLSearchParams({ q: search, sort, page: String(page) })}`;
   return res.render("projects/index", {
     title: "내 프로젝트들",
-    projects: projects.map(p => ({ ...p, git_repo: projectRepository(p) })),
+    projects: filtered.slice((page - 1) * pageSize, page * pageSize)
+      .map(p => ({ ...p, git_repo: projectRepository(p) })),
+    search, sort, page, totalPages, pageUrl,
+    totalCount: projects.length, resultCount: filtered.length,
     notice: req.query.deleted === "1" ? "프로젝트를 삭제했습니다." : "",
   });
 }
 
 export function newProject(req: Request, res: Response) {
-  return renderForm(req, res, null, { title: "", description: "", git_repo: "" });
+  return renderForm(req, res, null, { title: "", description: "", git_repo: "", git_repo_url: "" });
 }
 
 export async function createProject(req: Request, res: Response) {
-  const { values, error } = readProjectForm(req.body ?? {});
-  if (error) return renderForm(req, res, null, values, error);
-  const project = await Project.create({ ...values, owner_id: req.session.userId! });
+  const { values, errors, fields } = readProjectForm(req.body ?? {});
+  if (Object.keys(errors).length) return renderForm(req, res, null, values, errors);
+  const project = await Project.create({ ...fields, owner_id: req.session.userId! });
   return res.redirect(303, `/project/${project._id}?created=1`);
 }
 
@@ -113,18 +139,20 @@ export async function getProject(req: Request, res: Response) {
 export async function editProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
-  return renderForm(req, res, project, { ...project, git_repo: projectRepository(project) });
+  return renderForm(req, res, project, {
+    ...project, git_repo: projectRepository(project), git_repo_url: "",
+  });
 }
 
 export async function updateProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
 
-  const { values, error } = readProjectForm(req.body ?? {}, projectRepository(project));
-  if (error) return renderForm(req, res, project, values, error);
+  const { values, errors, fields } = readProjectForm(req.body ?? {}, projectRepository(project));
+  if (Object.keys(errors).length) return renderForm(req, res, project, values, errors);
   const updated = await Project.findOneAndUpdate(
     { _id: project._id, owner_id: req.session.userId! },
-    { $set: values, $unset: { git_repo_url: 1 } },
+    { $set: fields, $unset: { git_repo_url: 1 } },
     { runValidators: true },
   );
   if (!updated) return projectNotFound(res);

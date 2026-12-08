@@ -9,12 +9,43 @@
                         <% if (notice) { %>
                             <div class="alert alert-success" role="status"><%= notice %></div>
                         <% } %>
-                        <% if (projects.length === 0) { %>
+                        <% if (totalCount > 0) { %>
+                            <form class="row g-3 align-items-end mb-4" action="/projects" method="get" role="search" aria-label="내 프로젝트 찾기">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="projectSearch">프로젝트 검색</label>
+                                    <input class="form-control" id="projectSearch" name="q" type="search" value="<%= search %>" placeholder="프로젝트 이름이나 설명" maxlength="100" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="projectSort">정렬</label>
+                                    <select class="form-select" id="projectSort" name="sort">
+                                        <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>최신 생성순</option>
+                                        <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>오래된 생성순</option>
+                                        <option value="title" <%= sort === 'title' ? 'selected' : '' %>>이름순</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 d-flex gap-2">
+                                    <button class="btn btn-primary" type="submit">찾기</button>
+                                    <% if (search || sort !== 'newest') { %>
+                                        <a class="btn btn-outline-secondary" href="/projects">초기화</a>
+                                    <% } %>
+                                </div>
+                            </form>
+                            <p class="small text-muted mb-3"><%= search ? '검색 결과 ' + resultCount + '개 · 전체 ' + totalCount + '개' : '전체 ' + totalCount + '개' %></p>
+                        <% } %>
+                        <% if (totalCount === 0) { %>
                             <div class="card mb-4">
                                 <div class="card-body text-center py-5">
                                     <h2 class="h5">아직 등록한 프로젝트가 없어요.</h2>
                                     <p class="text-muted mb-4">프로젝트명과 설명을 적어 첫 프로젝트를 만들어보세요.</p>
                                     <a class="btn btn-primary" href="/project">첫 프로젝트 만들기</a>
+                                </div>
+                            </div>
+                        <% } else if (resultCount === 0) { %>
+                            <div class="card mb-4">
+                                <div class="card-body py-4">
+                                    <h2 class="h5">검색한 프로젝트가 없어요.</h2>
+                                    <p class="text-muted mb-3">이름이나 설명의 다른 단어로 검색해보세요.</p>
+                                    <a href="/projects">내 프로젝트 전체 보기</a>
                                 </div>
                             </div>
                         <% } else { %>
@@ -37,5 +68,16 @@
                                     </div>
                                 <% }); %>
                             </div>
+                        <% } %>
+                        <% if (totalPages > 1) { %>
+                            <nav class="d-flex align-items-center gap-3 flex-wrap mb-4" aria-label="프로젝트 페이지">
+                                <% if (page > 1) { %>
+                                    <a class="btn btn-outline-secondary btn-sm" href="<%= pageUrl(page - 1) %>" rel="prev">이전</a>
+                                <% } %>
+                                <span class="small text-muted"><%= page %> / <%= totalPages %> 페이지</span>
+                                <% if (page < totalPages) { %>
+                                    <a class="btn btn-outline-secondary btn-sm" href="<%= pageUrl(page + 1) %>" rel="next">다음</a>
+                                <% } %>
+                            </nav>
                         <% } %>
 <%- include('../partials/footer') %>

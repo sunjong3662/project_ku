@@ -236,6 +236,55 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.equal(databaseCalls.length, 0);
   });
 
+  it("shows a retry page for browser requests while keeping JSON errors for API clients", async () => {
+    delete process.env.DISCORD_CLIENT_ID;
+    const browser = await request("/auth/discord", { headers: { accept: "text/html" } });
+    assert.equal(browser.status, 503);
+    assert.match(browser.headers.get("content-type"), /text\/html/);
+    assert.equal(browser.headers.get("cache-control"), "no-store");
+    const html = await browser.text();
+    assert.ok(html.includes("로그인을 완료하지 못했습니다"));
+    assert.ok(html.includes('href="/auth/discord"'));
+    const api = await request("/auth/discord", { headers: { accept: "application/json" } });
+    assert.equal(api.status, 503);
+    assert.deepEqual(await api.json(), { error: "Discord 로그인 설정을 확인해주세요." });
+    assert.equal(providerCalls.length, 0);
+  });
+
+  it("renders canceled and expired browser logins without exposing or reusing the old state", async () => {
+    for (const reason of ["canceled", "expired"]) {
+      const login = await beginLogin();
+      if (reason === "expired") {
+        await replaceSession(login.sessionId, { ...login.sessionData, discordStateCreatedAt: Date.now() - 6 * 60_000 });
+      }
+      const response = await request(`/auth/discord/callback?state=${login.state}&${reason === "canceled" ? "error=access_denied" : "code=test-code"}`,
+        { cookie: login.cookie, headers: { accept: "text/html" } });
+      const html = await response.text();
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get("content-type"), /text\/html/);
+      assert.ok(html.includes('href="/auth/discord"'));
+      assert.ok(!html.includes(login.state));
+      assert.ok(!html.includes("test-code"));
+      assert.equal((await completeLogin(login)).status, 400);
+    }
+    assert.equal(providerCalls.length, 0);
+    assert.equal(databaseCalls.length, 0);
+  });
+
+  it("lets a browser restart login after a provider failure without leaking response details", async () => {
+    tokenResponse = () => jsonResponse({ error: "private-provider-detail", access_token: accessToken }, 401);
+    const login = await beginLogin();
+    const response = await request(`/auth/discord/callback?state=${login.state}&code=test-code`,
+      { cookie: login.cookie, headers: { accept: "text/html" } });
+    const html = await response.text();
+    assert.equal(response.status, 502);
+    assert.ok(html.includes('href="/auth/discord"'));
+    for (const value of ["private-provider-detail", accessToken, login.state]) assert.ok(!html.includes(value));
+    const retry = await request("/auth/discord", { cookie: login.cookie, headers: { accept: "text/html" } });
+    assert.equal(retry.status, 302);
+    assert.notEqual(new URL(retry.headers.get("location")).searchParams.get("state"), login.state);
+  });
+
   it("upserts the Discord user, rotates the session ID and retains only the local user ID", async () => {
     const login = await beginLogin();
     const response = await completeLogin(login);

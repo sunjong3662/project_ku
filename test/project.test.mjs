@@ -251,6 +251,91 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal((await request(`/project/${id}`, { cookie: auth.cookie })).status, 404);
   });
 
+  it("searches names and descriptions literally without exposing another owner's projects", async () => {
+    const auth = await authenticated();
+    const first = seed(userA, "Alpha project");
+    first.description = "로그인 화면 정리";
+    seed(userA, "C++ (초안)");
+    const privateProject = seed(userB, "PRIVATE_OTHER_PROJECT");
+    privateProject.description = "only-other";
+
+    const description = await request(`/projects?q=${encodeURIComponent("로그인")}`, { cookie: auth.cookie });
+    const descriptionHtml = await description.text();
+    assert.equal(description.status, 200);
+    assert.ok(descriptionHtml.includes("Alpha project"));
+    assert.ok(!descriptionHtml.includes("C++ (초안)"));
+
+    const literal = await request(`/projects?q=${encodeURIComponent("c++ (초안)")}`, { cookie: auth.cookie });
+    const literalHtml = await literal.text();
+    assert.equal(literal.status, 200);
+    assert.ok(literalHtml.includes("C++ (초안)"));
+    assert.ok(literalHtml.includes("검색 결과 1개 · 전체 2개"));
+
+    const missing = await request(`/projects?q=only-other&owner_id=${userB}`, { cookie: auth.cookie });
+    const missingHtml = await missing.text();
+    assert.equal(missing.status, 200);
+    assert.ok(missingHtml.includes("검색한 프로젝트가 없어요."));
+    assert.ok(!missingHtml.includes("PRIVATE_OTHER_PROJECT"));
+    assert.ok(calls.filter((call) => call.method === "find").every((call) => String(call.filter.owner_id) === userA));
+  });
+
+  it("sorts by creation date or Korean title and ignores unknown sort options", async () => {
+    const auth = await authenticated();
+    seed(userA, "가나다 프로젝트", new Date("2026-01-01"));
+    seed(userA, "라마바 프로젝트", new Date("2026-02-01"));
+    const oldest = await (await request("/projects?sort=oldest", { cookie: auth.cookie })).text();
+    const title = await (await request("/projects?sort=title", { cookie: auth.cookie })).text();
+    const unknown = await (await request("/projects?sort=__proto__", { cookie: auth.cookie })).text();
+    assert.ok(oldest.indexOf("가나다 프로젝트") < oldest.indexOf("라마바 프로젝트"));
+    assert.ok(title.indexOf("가나다 프로젝트") < title.indexOf("라마바 프로젝트"));
+    assert.ok(unknown.indexOf("라마바 프로젝트") < unknown.indexOf("가나다 프로젝트"));
+  });
+
+  it("paginates search results and preserves the search and sort in navigation", async () => {
+    const auth = await authenticated();
+    for (let index = 1; index <= 23; index++) {
+      seed(userA, `ITEM_${String(index).padStart(2, "0")}`, new Date(2026, 0, index));
+    }
+    seed(userB, "PRIVATE_OTHER_PROJECT");
+    const response = await request("/projects?q=ITEM_&sort=oldest&page=2", { cookie: auth.cookie });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.ok(html.includes("ITEM_10") && html.includes("ITEM_18"));
+    assert.ok(!html.includes("ITEM_09") && !html.includes("ITEM_19"));
+    assert.ok(!html.includes("PRIVATE_OTHER_PROJECT"));
+    assert.ok(html.includes("2 / 3 페이지"));
+    const links = [...html.matchAll(/href="(\/projects\?[^\"]+)"/g)]
+      .map((match) => new URL(match[1].replaceAll("&amp;", "&"), baseUrl));
+    assert.deepEqual(links.map((url) => url.searchParams.get("page")), ["1", "3"]);
+    assert.ok(links.every((url) => url.searchParams.get("q") === "ITEM_" && url.searchParams.get("sort") === "oldest"));
+
+    for (const page of ["-1", "bad", "0"]) {
+      const first = await (await request(`/projects?page=${page}`, { cookie: auth.cookie })).text();
+      assert.ok(first.includes("ITEM_23") && !first.includes("ITEM_14"));
+      assert.ok(first.includes("1 / 3 페이지"));
+    }
+    const last = await (await request("/projects?page=999", { cookie: auth.cookie })).text();
+    assert.ok(last.includes("ITEM_05") && last.includes("ITEM_01"));
+    assert.ok(!last.includes("ITEM_06"));
+    assert.ok(last.includes("3 / 3 페이지"));
+  });
+
+  it("returns field-linked errors and retains entered values without changing the project", async () => {
+    const auth = await authenticated();
+    const record = seed(userA, "Keep this title");
+    const response = await request(`/project/${record._id}`, { cookie: auth.cookie, method: "PUT",
+      form: { _csrf: auth.csrf, title: "", description: "내용은 그대로 남기기", git_repo_url: "https://example.test/repo" } });
+    const html = await response.text();
+    assert.equal(response.status, 400);
+    assert.match(html, /id="projectTitle"[^>]*aria-invalid="true"[^>]*aria-describedby="titleHelp titleError"/);
+    assert.match(html, /id="projectRepository"[^>]*aria-invalid="true"/);
+    assert.ok(html.includes('href="#projectTitle"') && html.includes('href="#projectRepository"'));
+    assert.ok(html.includes("내용은 그대로 남기기"));
+    assert.ok(html.includes('value="https://example.test/repo"'));
+    assert.equal(records.get(String(record._id)).title, "Keep this title");
+    assert.ok(!calls.some((call) => call.method === "findOneAndUpdate"));
+  });
+
   it("hides another owner's project from detail, edit, update and delete", async () => {
     const record = seed(userA, "Owner-only title");
     const auth = await authenticated(userB);
@@ -391,6 +476,29 @@ describe("Project CRUD", { concurrency: false }, () => {
     }
     const { id } = await create(auth, { git_repo: "octocat/hello-world" });
     assert.equal(records.get(id).git_repo, "octocat/hello-world");
+  });
+
+  it("uses the selected repository or a manual URL and can clear the link", async () => {
+    const auth = await authenticated();
+    const response = await request("/project", { cookie: auth.cookie });
+    const html = await response.text();
+    assert.match(html, /<select[^>]*name="git_repo"/);
+    assert.match(html, /<input[^>]*name="git_repo_url"/);
+
+    const { id } = await create(auth, {
+      git_repo: "team/selected", git_repo_url: "https://github.com/team/manual.git",
+    });
+    assert.equal(records.get(id).git_repo, "team/manual");
+    const update = (values) => request(`/project/${id}`, {
+      cookie: auth.cookie, method: "PUT",
+      form: { _csrf: auth.csrf, title: "Updated", ...values },
+    });
+    assert.equal((await update({})).status, 303);
+    assert.equal(records.get(id).git_repo, "team/manual");
+    assert.equal((await update({ git_repo: "team/listed", git_repo_url: "" })).status, 303);
+    assert.equal(records.get(id).git_repo, "team/listed");
+    assert.equal((await update({ git_repo_url: "" })).status, 303);
+    assert.equal(records.get(id).git_repo, "");
   });
 
   it("escapes stored project text and keeps database failure details out of HTML", async () => {

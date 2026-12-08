@@ -10,6 +10,21 @@ type DiscordUser = {
     email?: string | null;
 };
 
+const sendAuthError = (req: Request, res: Response, status: number, message: string) => {
+    res.set("Cache-Control", "no-store");
+    if (req.accepts(["json", "html"]) === "html") {
+        const isLogout = req.path === "/logout";
+        return res.status(status).render("auth/error", {
+            title: isLogout ? "로그아웃을 완료하지 못했습니다" : "로그인을 완료하지 못했습니다",
+            statusCode: status,
+            message,
+            retryUrl: isLogout ? "/projects" : "/auth/discord",
+            retryLabel: isLogout ? "프로젝트로 돌아가기" : "다시 로그인",
+        });
+    }
+    return res.status(status).json({ error: message });
+};
+
 function saveSession(req: Request) {
     return new Promise<void>((resolve, reject) => {
         req.session.save((err) => {
@@ -41,7 +56,7 @@ export const discordLogin = async (req: Request, res: Response) => {
     const redirectUri = process.env.DISCORD_REDIRECT_URI;
 
     if (!clientId || !clientSecret || !redirectUri) {
-        return res.status(503).json({ error: "Discord 로그인 설정을 확인해주세요." });
+        return sendAuthError(req, res, 503, "Discord 로그인 설정을 확인해주세요.");
     }
 
     // 로그인 요청과 콜백이 같은 사용자에게서 왔는지 확인할 값입니다.
@@ -61,7 +76,7 @@ export const discordLogin = async (req: Request, res: Response) => {
         await saveSession(req);
         res.redirect(`https://discord.com/oauth2/authorize?${params}`);
     } catch {
-        res.status(500).json({ error: "로그인 요청을 저장하지 못했습니다." });
+        sendAuthError(req, res, 500, "로그인 요청을 저장하지 못했습니다.");
     }
 };
 
@@ -73,7 +88,7 @@ export const discordCallback = async (req: Request, res: Response) => {
     const createdAt = req.session.discordStateCreatedAt;
 
     if (typeof state !== "string" || !savedState || state !== savedState) {
-        return res.status(400).json({ error: "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요." });
+        return sendAuthError(req, res, 400, "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.");
     }
 
     // 한 번 확인한 state는 다시 사용하지 않습니다.
@@ -82,26 +97,26 @@ export const discordCallback = async (req: Request, res: Response) => {
     try {
         await saveSession(req);
     } catch {
-        return res.status(500).json({ error: "로그인 요청을 확인하지 못했습니다." });
+        return sendAuthError(req, res, 500, "로그인 요청을 확인하지 못했습니다.");
     }
 
     if (!createdAt || Date.now() - createdAt > 5 * 60 * 1000) {
-        return res.status(400).json({ error: "로그인 요청이 만료되었습니다. 다시 로그인해주세요." });
+        return sendAuthError(req, res, 400, "로그인 요청이 만료되었습니다. 다시 로그인해주세요.");
     }
 
     if (req.query.error) {
-        return res.status(400).json({ error: "Discord 로그인이 취소되었거나 거절되었습니다." });
+        return sendAuthError(req, res, 400, "Discord 로그인이 취소되었거나 거절되었습니다.");
     }
 
     if (typeof code !== "string" || code.trim() === "") {
-        return res.status(400).json({ error: "Discord 인증 코드가 없습니다." });
+        return sendAuthError(req, res, 400, "Discord 인증 코드가 없습니다.");
     }
 
     const clientId = process.env.DISCORD_CLIENT_ID;
     const clientSecret = process.env.DISCORD_CLIENT_SECRET;
     const redirectUri = process.env.DISCORD_REDIRECT_URI;
     if (!clientId || !clientSecret || !redirectUri) {
-        return res.status(503).json({ error: "Discord 로그인 설정을 확인해주세요." });
+        return sendAuthError(req, res, 503, "Discord 로그인 설정을 확인해주세요.");
     }
 
     let discordUser: DiscordUser;
@@ -120,12 +135,12 @@ export const discordCallback = async (req: Request, res: Response) => {
         });
 
         if (!tokenResponse.ok) {
-            return res.status(502).json({ error: "Discord 인증 코드를 확인하지 못했습니다." });
+            return sendAuthError(req, res, 502, "Discord 인증 코드를 확인하지 못했습니다.");
         }
 
         const token = await tokenResponse.json() as { access_token?: unknown } | null;
         if (!token || typeof token.access_token !== "string" || !token.access_token.trim()) {
-            return res.status(502).json({ error: "Discord 인증 응답이 올바르지 않습니다." });
+            return sendAuthError(req, res, 502, "Discord 인증 응답이 올바르지 않습니다.");
         }
 
         const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
@@ -134,13 +149,13 @@ export const discordCallback = async (req: Request, res: Response) => {
         });
 
         if (!userResponse.ok) {
-            return res.status(502).json({ error: "Discord 사용자 정보를 가져오지 못했습니다." });
+            return sendAuthError(req, res, 502, "Discord 사용자 정보를 가져오지 못했습니다.");
         }
 
         const profile = await userResponse.json() as DiscordUser | null;
         if (!profile || typeof profile.id !== "string" || !/^\d+$/.test(profile.id)
             || typeof profile.username !== "string" || !profile.username.trim()) {
-            return res.status(502).json({ error: "Discord 사용자 정보가 올바르지 않습니다." });
+            return sendAuthError(req, res, 502, "Discord 사용자 정보가 올바르지 않습니다.");
         }
 
         discordUser = {
@@ -151,7 +166,7 @@ export const discordCallback = async (req: Request, res: Response) => {
             email: typeof profile.email === "string" ? profile.email : null,
         };
     } catch {
-        return res.status(502).json({ error: "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요." });
+        return sendAuthError(req, res, 502, "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
 
     try {
@@ -167,7 +182,7 @@ export const discordCallback = async (req: Request, res: Response) => {
         );
 
         if (!user) {
-            return res.status(500).json({ error: "사용자 정보를 저장하지 못했습니다." });
+            return sendAuthError(req, res, 500, "사용자 정보를 저장하지 못했습니다.");
         }
 
         // 로그인 전의 세션 ID를 로그인 후에도 계속 사용하지 않습니다.
@@ -176,7 +191,7 @@ export const discordCallback = async (req: Request, res: Response) => {
         await saveSession(req);
         res.redirect("/projects");
     } catch {
-        res.status(500).json({ error: "로그인을 처리하지 못했습니다. 다시 시도해주세요." });
+        sendAuthError(req, res, 500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
     }
 };
 
@@ -184,7 +199,7 @@ export const discordCallback = async (req: Request, res: Response) => {
 export const logout = (req: Request, res: Response) => {
     req.session.destroy((err) => {
         if (err) {
-            res.status(500).json({ error: "로그아웃을 처리하지 못했습니다." });
+            sendAuthError(req, res, 500, "로그아웃을 처리하지 못했습니다.");
             return;
         }
 

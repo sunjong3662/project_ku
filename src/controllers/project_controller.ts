@@ -9,21 +9,21 @@ const readProjectForm = (body: Record<string, unknown> = {}) => {
         description: typeof body.description === "string" ? body.description.trim() : "",
         git_repo_url: typeof body.git_repo_url === "string" ? body.git_repo_url.trim() : "",
     };
-    let error = "";
+    const errors: Record<string, string> = {};
 
-    if (typeof body.title !== "string"
-        || (body.description !== undefined && typeof body.description !== "string")
-        || (body.git_repo_url !== undefined && typeof body.git_repo_url !== "string")) {
-        error = "입력 내용을 확인해주세요.";
-    } else if (!values.title || values.title.length > 100) {
-        error = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
-    } else if (values.description.length > 2000) {
-        error = "프로젝트 설명은 2000자 이하로 입력해주세요.";
-    } else if (values.git_repo_url.length > 300 || !isGithubRepositoryUrl(values.git_repo_url)) {
-        error = "GitHub 저장소 주소는 https://github.com/사용자/저장소 형식으로 입력해주세요.";
+    if (typeof body.title !== "string" || !values.title || values.title.length > 100) {
+        errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
+    }
+    if ((body.description !== undefined && typeof body.description !== "string")
+        || values.description.length > 2000) {
+        errors.description = "프로젝트 설명은 2000자 이하의 글로 입력해주세요.";
+    }
+    if ((body.git_repo_url !== undefined && typeof body.git_repo_url !== "string")
+        || values.git_repo_url.length > 300 || !isGithubRepositoryUrl(values.git_repo_url)) {
+        errors.git_repo_url = "GitHub 저장소 주소는 https://github.com/사용자/저장소 형식으로 입력해주세요.";
     }
 
-    return { values, error };
+    return { values, errors, error: Object.values(errors)[0] || "" };
 };
 
 const projectNotFound = (res: Response) => res.status(404).render("error", {
@@ -35,11 +35,33 @@ const projectNotFound = (res: Response) => res.status(404).render("error", {
 // [GET] /projects
 export const getProjects = async (req: Request, res: Response, next: NextFunction) => {
     try {
+        const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+        const sort = req.query.sort === "oldest" || req.query.sort === "title"
+            ? req.query.sort : "newest";
         const projects = await Project.find({ owner_id: new mongoose.Types.ObjectId(req.session.userId!) })
             .sort({ created_at: -1 }).lean();
+        const keyword = search.toLocaleLowerCase("ko-KR");
+        // 내 프로젝트를 가져온 뒤 문자열로 검색해 정규식 문자를 그대로 처리합니다.
+        const filteredProjects = projects.filter((project) =>
+            `${project.title}\n${project.description}`.toLocaleLowerCase("ko-KR").includes(keyword));
+        if (sort === "oldest") filteredProjects.reverse();
+        if (sort === "title") filteredProjects.sort((a, b) => a.title.localeCompare(b.title, "ko-KR"));
+
+        const pageSize = 9;
+        const totalPages = Math.max(1, Math.ceil(filteredProjects.length / pageSize));
+        const requestedPage = typeof req.query.page === "string" && /^\d+$/.test(req.query.page)
+            ? Number(req.query.page) : 1;
+        const page = Math.min(totalPages, Math.max(1, requestedPage));
+        const pageUrl = (value: number) => {
+            const params = new URLSearchParams({ q: search, sort, page: String(value) });
+            return `/projects?${params}`;
+        };
         res.render("projects/index", {
             title: "내 프로젝트들",
-            projects,
+            projects: filteredProjects.slice((page - 1) * pageSize, page * pageSize),
+            search, sort, page, totalPages, pageUrl,
+            totalCount: projects.length,
+            resultCount: filteredProjects.length,
             notice: req.query.deleted === "1" ? "프로젝트를 삭제했습니다." : "",
         });
     } catch (err) {
@@ -54,16 +76,17 @@ export const newProject = (req: Request, res: Response) => {
         project: null,
         values: { title: "", description: "", git_repo_url: "" },
         error: "",
+        errors: {},
         mode: "create",
     });
 };
 
 // [POST] /project
 export const createProject = async (req: Request, res: Response, next: NextFunction) => {
-    const { values, error } = readProjectForm(req.body ?? {});
+    const { values, errors, error } = readProjectForm(req.body ?? {});
     if (error) {
         return res.status(400).render("projects/form", {
-            title: "새 프로젝트", project: null, values, error, mode: "create",
+            title: "새 프로젝트", project: null, values, errors, error, mode: "create",
         });
     }
 
@@ -111,7 +134,7 @@ export const editProject = async (req: Request, res: Response, next: NextFunctio
             return projectNotFound(res);
         }
         res.render("projects/form", {
-            title: "프로젝트 수정", project, values: project, error: "", mode: "edit",
+            title: "프로젝트 수정", project, values: project, errors: {}, error: "", mode: "edit",
         });
     } catch (err) {
         next(err);
@@ -131,10 +154,10 @@ export const updateProject = async (req: Request, res: Response, next: NextFunct
         if (!project) {
             return projectNotFound(res);
         }
-        const { values, error } = readProjectForm(req.body ?? {});
+        const { values, errors, error } = readProjectForm(req.body ?? {});
         if (error) {
             return res.status(400).render("projects/form", {
-                title: "프로젝트 수정", project, values, error, mode: "edit",
+                title: "프로젝트 수정", project, values, errors, error, mode: "edit",
             });
         }
 

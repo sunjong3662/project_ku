@@ -10,25 +10,48 @@
                                     <div class="card-header">프로젝트 정보</div>
                                     <div class="card-body p-4">
                                         <% if (error) { %>
-                                            <div class="alert alert-danger" role="alert"><%= error %></div>
+                                            <div class="alert alert-danger" role="alert" id="projectFormErrors" tabindex="-1">
+                                                <p class="mb-2">입력 내용을 확인해주세요.</p>
+                                                <ul class="mb-0">
+                                                    <% const fieldIds = { title: 'projectTitle', description: 'projectDescription', git_repo_url: 'projectRepository' }; %>
+                                                    <% Object.entries(errors).forEach(([field, message]) => { %>
+                                                        <li><a class="alert-link" href="#<%= fieldIds[field] %>"><%= message %></a></li>
+                                                    <% }); %>
+                                                </ul>
+                                            </div>
                                         <% } %>
                                         <form action="<%= mode === 'edit' ? '/project/' + project._id : '/project' %>" method="post">
                                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                                             <% if (mode === 'edit') { %>
                                                 <input type="hidden" name="_method" value="PUT" />
                                             <% } %>
-                                            <div class="form-floating mb-3">
-                                                <input class="form-control" id="projectTitle" name="title" type="text" placeholder="프로젝트명" value="<%= values.title %>" maxlength="100" required />
-                                                <label for="projectTitle">프로젝트명 (필수)</label>
+                                            <div class="mb-4">
+                                                <div class="form-floating">
+                                                    <input class="form-control<%= errors.title ? ' is-invalid' : '' %>" id="projectTitle" name="title" type="text" placeholder="프로젝트명" value="<%= values.title %>" maxlength="100" required aria-invalid="<%= !!errors.title %>" aria-describedby="titleHelp<%= errors.title ? ' titleError' : '' %>" />
+                                                    <label for="projectTitle">프로젝트명 (필수)</label>
+                                                </div>
+                                                <% if (errors.title) { %><p class="invalid-feedback d-block mb-0" id="titleError"><%= errors.title %></p><% } %>
+                                                <div class="form-text d-flex justify-content-between gap-3" id="titleHelp">
+                                                    <span>100자 이하로 입력해주세요.</span>
+                                                    <span class="ku-character-count" data-count-for="projectTitle"><%= values.title.length %>/100</span>
+                                                </div>
                                             </div>
-                                            <div class="form-floating mb-3">
-                                                <textarea class="form-control ku-description-input" id="projectDescription" name="description" placeholder="프로젝트 설명" maxlength="2000"><%= values.description %></textarea>
-                                                <label for="projectDescription">프로젝트 설명</label>
+                                            <div class="mb-4">
+                                                <div class="form-floating">
+                                                    <textarea class="form-control ku-description-input<%= errors.description ? ' is-invalid' : '' %>" id="projectDescription" name="description" placeholder="프로젝트 설명" maxlength="2000" aria-invalid="<%= !!errors.description %>" aria-describedby="descriptionHelp<%= errors.description ? ' descriptionError' : '' %>"><%= values.description %></textarea>
+                                                    <label for="projectDescription">프로젝트 설명 (선택)</label>
+                                                </div>
+                                                <% if (errors.description) { %><p class="invalid-feedback d-block mb-0" id="descriptionError"><%= errors.description %></p><% } %>
+                                                <div class="form-text d-flex justify-content-between gap-3" id="descriptionHelp">
+                                                    <span>목표와 만들 내용을 적어두세요.</span>
+                                                    <span class="ku-character-count" data-count-for="projectDescription"><%= values.description.length %>/2000</span>
+                                                </div>
                                             </div>
                                             <div class="form-floating mb-2">
-                                                <input class="form-control" id="projectRepository" name="git_repo_url" type="url" placeholder="https://github.com/owner/repo" value="<%= values.git_repo_url %>" maxlength="300" aria-describedby="repositoryHelp" />
+                                                <input class="form-control<%= errors.git_repo_url ? ' is-invalid' : '' %>" id="projectRepository" name="git_repo_url" type="url" placeholder="https://github.com/owner/repo" value="<%= values.git_repo_url %>" maxlength="300" aria-invalid="<%= !!errors.git_repo_url %>" aria-describedby="repositoryHelp<%= errors.git_repo_url ? ' repositoryError' : '' %>" />
                                                 <label for="projectRepository">GitHub 저장소 주소 (선택)</label>
                                             </div>
+                                            <% if (errors.git_repo_url) { %><p class="invalid-feedback d-block mb-0" id="repositoryError"><%= errors.git_repo_url %></p><% } %>
                                             <p class="form-text mb-4" id="repositoryHelp">https://github.com/owner/repo 형태의 저장소 주소를 입력하세요.</p>
                                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                                 <button class="btn btn-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
@@ -39,4 +62,5 @@
                                 </div>
                             </div>
                         </div>
+                        <script src="/js/project-form.js" defer></script>
 <%- include('../partials/footer') %>

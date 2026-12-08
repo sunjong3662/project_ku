@@ -326,6 +326,33 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(records.size, 4);
   });
 
+  it("checks the project owner before returning repository commits", async () => {
+    const project = seed(userA);
+    const path = `/project/${project._id}/commits`;
+    const other = await authenticated(userB);
+    assert.equal((await request(path)).status, 302);
+    assert.equal((await request(path + "?branch=main", { cookie: other.cookie })).status, 404);
+    const owner = await authenticated();
+    assert.equal((await request(path, { cookie: owner.cookie })).status, 400);
+    const result = await request(path + "?branch=main", { cookie: owner.cookie });
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), []);
+  });
+
+  it("validates the current repo field and preserves legacy selections in edit forms", async () => {
+    const auth = await authenticated();
+    const project = seed();
+    const html = await (await request(`/project/${project._id}/edit`, { cookie: auth.cookie })).text();
+    assert.ok(html.includes('value="example/project" selected'));
+    for (const repo of ["owner/..", "owner/repo/extra", "https://example.test/repo", { name: "test" }]) {
+      const response = await request("/project", { cookie: auth.cookie, method: "POST",
+        json: { _csrf: auth.csrf, title: "GitHub", git_repo: repo } });
+      assert.equal(response.status, 400);
+    }
+    const { id } = await create(auth, { git_repo: "octocat/hello-world" });
+    assert.equal(records.get(id).git_repo, "octocat/hello-world");
+  });
+
   it("escapes stored project text and keeps database failure details out of HTML", async () => {
     const auth = await authenticated();
     const payload = '<img src=x onerror="alert(1)">';

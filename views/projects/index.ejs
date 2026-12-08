@@ -29,8 +29,8 @@
                                             </div>
                                             <div class="card-footer d-flex align-items-center justify-content-between gap-2">
                                                 <a class="small" href="/project/<%= project._id %>">프로젝트 보기</a>
-                                                <% if (project.git_repo_url) { %>
-                                                    <a class="small" href="<%= project.git_repo_url %>" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
+                                                <% if (project.git_repo) { %>
+                                                    <a class="small" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
                                                 <% } %>
                                             </div>
                                         </div>

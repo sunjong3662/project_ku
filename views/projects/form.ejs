@@ -25,11 +25,19 @@
                                                 <textarea class="form-control ku-description-input" id="projectDescription" name="description" placeholder="프로젝트 설명" maxlength="2000"><%= values.description %></textarea>
                                                 <label for="projectDescription">프로젝트 설명</label>
                                             </div>
-                                            <div class="form-floating mb-2">
-                                                <input class="form-control" id="projectRepository" name="git_repo_url" type="url" placeholder="https://github.com/owner/repo" value="<%= values.git_repo_url %>" maxlength="300" aria-describedby="repositoryHelp" />
-                                                <label for="projectRepository">GitHub 저장소 주소 (선택)</label>
-                                            </div>
-                                            <p class="form-text mb-4" id="repositoryHelp">https://github.com/owner/repo 형태의 저장소 주소를 입력하세요.</p>
+                                            <label for="git_repo" class="form-label">GitHub 저장소</label>
+                                            <% if (repoNotice) { %>
+                                                <p class="form-text"><%= repoNotice %></p>
+                                            <% } %>
+                                            <select id="git_repo" name="git_repo" class="form-select mb-3">
+                                                <option value="">연결 안 함</option>
+                                                <% if (values.git_repo && !repos.some(repo => repo.full_name === values.git_repo)) { %>
+                                                    <option value="<%= values.git_repo %>" selected><%= values.git_repo %></option>
+                                                <% } %>
+                                                <% repos.forEach(repo => { %>
+                                                    <option value="<%= repo.full_name %>" <%= values.git_repo === repo.full_name ? 'selected' : '' %>><%= repo.full_name %></option>
+                                                <% }) %>
+                                            </select>
                                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                                 <button class="btn btn-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
                                                 <a class="btn btn-outline-secondary" href="<%= mode === 'edit' ? '/project/' + project._id : '/projects' %>">취소</a>

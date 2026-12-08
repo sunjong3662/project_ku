@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<body class="ku-public-profile-page">
+  <header class="ku-public-profile-header">
+    <a class="ku-brand" href="/login"><img src="/images/project-ku-icon.png" alt="" width="32" height="32"><span>Project: KU</span></a>
+    <a class="ku-text-link" href="<%= preview ? '/profile' : '/login' %>"><%= preview ? '프로필 편집으로' : '로그인' %></a>
+  </header>
+  <main class="ku-public-profile-main">
+    <% if (preview) { %><div class="alert theme-info mb-7" role="status">나에게만 보이는 미리보기입니다. 저장된 내용을 보여줍니다.</div><% } %>
+    <%- include('../partials/profile_card', { profile, isPage: true }) %>
+    <% if (projects.length) { %>
+      <section class="ku-public-projects" aria-labelledby="featuredProjectsTitle">
+        <h2 id="featuredProjectsTitle">대표 프로젝트 <span><%= projects.length %></span></h2>
+        <div class="list-group ku-project-list">
+          <% for (const project of projects) { %>
+            <article class="list-group-item ku-public-project">
+              <h3><%= project.title %></h3>
+              <% if (project.description) { %><p class="ku-break"><%= project.description %></p><% } %>
+              <% if (project.git_repo) { %><a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer"><%= project.git_repo %> ↗</a><% } %>
+            </article>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+  </main>
+  <footer class="ku-public-profile-footer">Project: KU</footer>
+  <script type="module" src="/js/profile-avatar.js"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import session from "express-session";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
 import User from "../dist/models/user_model.js";
+import Project from "../dist/models/project_model.js";
 import {
   getBranches, getCommits, getRepositories, GitHubApiError,
 } from "../dist/module/github_module.js";
@@ -14,6 +15,7 @@ import {
 const nativeFetch = globalThis.fetch;
 const originalUpsert = User.findOneAndUpdate;
 const originalFindUser = User.findById;
+const originalFindProjects = Project.find;
 const environmentKeys = [
   "DISCORD_CLIENT_ID",
   "DISCORD_CLIENT_SECRET",
@@ -127,6 +129,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     User.findById = (id) => ({ select: () => ({ lean: async () =>
       String(id) === databaseUserId ? { _id: databaseUserId, name: "Tester" } : null,
     }) });
+    Project.find = () => ({ select: () => ({ sort: () => ({ lean: async () => [] }) }) });
     providerCalls = [];
     databaseCalls = [];
     tokenResponse = () =>
@@ -188,6 +191,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     globalThis.fetch = nativeFetch;
     User.findOneAndUpdate = originalUpsert;
     User.findById = originalFindUser;
+    Project.find = originalFindProjects;
     for (const key of environmentKeys) {
       if (previousEnvironment[key] === undefined) delete process.env[key];
       else process.env[key] = previousEnvironment[key];

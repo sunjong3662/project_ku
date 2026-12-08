@@ -14,7 +14,9 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
     }
 
     try {
-        const user = await User.findById(userId).select("_id name discord_id avatar").lean();
+        const user = await User.findById(userId).select(
+            "_id name discord_id avatar display_name bio interests website profile_theme profile_public featured_projects",
+        ).lean();
         if (!user) {
             req.session.destroy((err) => {
                 if (err) {
@@ -31,6 +33,8 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
         }
         res.locals.currentUser = {
             ...user,
+            name: user.display_name || user.name,
+            discordName: user.name,
             avatarUrl: getDiscordAvatarUrl(user.discord_id, user.avatar),
         };
         res.locals.csrfToken = req.session.csrfToken;

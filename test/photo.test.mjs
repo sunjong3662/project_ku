@@ -4,26 +4,34 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { Readable, Writable } from "node:stream";
 import {
-  parseTaskUploads, readUploadedAttachment, readUploadedPhoto, sendTaskPhoto,
+  parseTaskUploads,
+  readUploadedAttachment,
+  readUploadedPhoto,
+  sendTaskPhoto,
 } from "../dist/middlewares/upload_middleware.js";
 
 function response(method = "GET") {
   const chunks = [];
   const res = new Writable({
-    write(chunk, encoding, done) { chunks.push(chunk); done(); },
+    write(chunk, encoding, done) {
+      chunks.push(chunk);
+      done();
+    },
   });
   res.req = { method };
   res.headers = {};
-  res.set = (key, value) => Object.assign(res.headers,
-    typeof key === "string" ? { [key]: value } : key);
-  res.sendStatus = (status) => { res.statusCode = status; res.end(); };
+  res.set = (key, value) =>
+    Object.assign(res.headers, typeof key === "string" ? { [key]: value } : key);
+  res.sendStatus = (status) => {
+    res.statusCode = status;
+    res.end();
+  };
   res.send = (bytes) => res.end(bytes);
   res.bytes = () => Buffer.concat(chunks);
   return res;
 }
 
-const icon = await readFile(new URL("../public/images/project-ku-icon.png",
-  import.meta.url));
+const icon = await readFile(new URL("../public/images/project-ku-icon.png", import.meta.url));
 
 async function upload(data) {
   const encoded = new Response(data);
@@ -35,7 +43,8 @@ async function upload(data) {
   };
 
   await new Promise((resolve, reject) =>
-    parseTaskUploads(req, {}, err => err ? reject(err) : resolve()));
+    parseTaskUploads(req, {}, (err) => (err ? reject(err) : resolve())),
+  );
 
   return req.files;
 }
@@ -52,7 +61,6 @@ describe("Task uploads", () => {
       filename: "작업 결과.txt",
       data: Buffer.from("작업 결과"),
     });
-
   });
 
   it("limits each file to 5 MiB and each field to one file", async () => {
@@ -86,27 +94,35 @@ describe("Task uploads", () => {
     };
 
     assert.equal(readUploadedAttachment(file).filename, "결과.txt");
-    assert.throws(() => readUploadedAttachment({ ...file, buffer: Buffer.alloc(0) }),
-      { status: 400 });
-    assert.throws(() => readUploadedAttachment({ ...file, originalname: "a\rb" }),
-      { status: 400 });
+    assert.throws(() => readUploadedAttachment({ ...file, buffer: Buffer.alloc(0) }), {
+      status: 400,
+    });
+    assert.throws(() => readUploadedAttachment({ ...file, originalname: "a\rb" }), { status: 400 });
   });
 
   it("reports incomplete multipart forms as invalid input", async () => {
     const req = Readable.from([Buffer.from("photo")]);
     req.headers = { "content-length": "5", "content-type": "multipart/form-data" };
-    await assert.rejects(new Promise((resolve, reject) =>
-      parseTaskUploads(req, {}, err => err ? reject(err) : resolve())),
-    { status: 400 });
+    await assert.rejects(
+      new Promise((resolve, reject) =>
+        parseTaskUploads(req, {}, (err) => (err ? reject(err) : resolve())),
+      ),
+      { status: 400 },
+    );
   });
 
   it("uses the image bytes for its media type and rejects text", () => {
     const photo = readUploadedPhoto({ buffer: icon, mimetype: "text/plain" });
     assert.equal(photo.contentType, "image/png");
     assert.equal(photo.data, icon);
-    assert.throws(() => readUploadedPhoto({
-      buffer: Buffer.from("grocery list"), mimetype: "image/png",
-    }), { status: 400 });
+    assert.throws(
+      () =>
+        readUploadedPhoto({
+          buffer: Buffer.from("grocery list"),
+          mimetype: "image/png",
+        }),
+      { status: 400 },
+    );
   });
 
   it("serves an embedded image with a fixed media type and private cache", async () => {

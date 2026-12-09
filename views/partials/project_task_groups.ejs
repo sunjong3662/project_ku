@@ -1,22 +1,22 @@
 <% if (taskGroups.size) { %>
-  <div class="d-grid gap-5 md:gap-7">
-    <% for (const [week, tasks] of taskGroups) { %>
-      <section class="card overflow-hidden">
-        <div class="card-header px-5 md:px-7 flex-row align-items-center gap-3">
-          <h2 class="h5 mb-0">
-            <%= week == null ? '주차 미지정' : week + '주차' %>
-          </h2>
-          <span class="fg-secondary fs-sm"><%= tasks.length %>개</span>
-        </div>
-        <%- include('../partials/task_list', { tasks }) %>
-      </section>
-    <% } %>
-  </div>
+<div class="d-grid gap-5 md:gap-7">
+  <% for (const [week, tasks] of taskGroups) { %>
+  <section class="card overflow-hidden">
+    <div class="card-header px-5 md:px-7 flex-row align-items-center gap-3">
+      <h2 class="h5 mb-0">
+        <%= week == null ? '주차 미지정' : week + '주차' %>
+      </h2>
+      <span class="fg-secondary fs-sm"><%= tasks.length %>개</span>
+    </div>
+    <%- include('../partials/task_list', { tasks }) %>
+  </section>
+  <% } %>
+</div>
 <% } else { %>
-  <div class="card overflow-hidden">
-    <%- include('../partials/task_list', {
+<div class="card overflow-hidden">
+  <%- include('../partials/task_list', {
       tasks: [],
       emptyMessage: '아직 등록된 작업이 없습니다.',
     }) %>
-  </div>
+</div>
 <% } %>

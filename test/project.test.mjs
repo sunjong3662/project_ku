@@ -4,9 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
 import mongoose from "mongoose";
-import {
-  parseProjectCreationForm,
-} from "../dist/middlewares/project_form_parser.js";
+import { parseProjectCreationForm } from "../dist/middlewares/project_form_parser.js";
 import { projectRouter } from "../dist/routers/project_router.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
@@ -30,20 +28,24 @@ const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
 let server, baseUrl, store, records, calls, failingMethod;
+let taskQueries, renderedProjectList;
 
 function plannedTasks(id, week) {
-  return [...taskRows.values()].filter(task =>
-    String(task.project_id) === id && task.scrum_week === week,
+  return [...taskRows.values()].filter(
+    (task) => String(task.project_id) === id && task.scrum_week === week,
   );
-
 }
 
 function matching(filter) {
-  const matches = (record, query) => Object.entries(query).every(([key, value]) =>
-    key === "$or" ? value.some(part => matches(record, part))
-      : Array.isArray(record[key]) ? record[key].some(item => String(item) === String(value))
-      : String(record[key]) === String(value));
-  return [...records.values()].filter(record => matches(record, filter));
+  const matches = (record, query) =>
+    Object.entries(query).every(([key, value]) =>
+      key === "$or"
+        ? value.some((part) => matches(record, part))
+        : Array.isArray(record[key])
+          ? record[key].some((item) => String(item) === String(value))
+          : String(record[key]) === String(value),
+    );
+  return [...records.values()].filter((record) => matches(record, filter));
 }
 
 function assertTransaction(options) {
@@ -77,7 +79,6 @@ function installTaskMocks(t) {
       }
     }
   });
-
 }
 
 function recordCall(method, filter) {
@@ -97,6 +98,13 @@ function seed(owner = userA, title = "Owner project", createdAt = new Date()) {
   };
   records.set(String(record._id), record);
   return record;
+}
+
+function seedProgressTasks(project, completions) {
+  for (const is_done of completions) {
+    const _id = new mongoose.Types.ObjectId();
+    taskRows.set(String(_id), { _id, project_id: project._id, is_done });
+  }
 }
 
 async function request(path, { cookie, form, json, ...options } = {}) {
@@ -121,7 +129,10 @@ async function request(path, { cookie, form, json, ...options } = {}) {
 async function login(userId = userA) {
   const response = await request("/__test/login", { method: "POST", json: { userId } });
   assert.equal(response.status, 204);
-  return response.headers.getSetCookie().find((value) => value.startsWith("projectku.test.sid="))?.split(";", 1)[0];
+  return response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("projectku.test.sid="))
+    ?.split(";", 1)[0];
 }
 
 async function authenticated(userId = userA) {
@@ -129,7 +140,8 @@ async function authenticated(userId = userA) {
   const response = await request("/project", { cookie });
   assert.equal(response.status, 200);
   const html = await response.text();
-  const input = [...html.matchAll(/<input\b[^>]*>/gi)].map(([value]) => value)
+  const input = [...html.matchAll(/<input\b[^>]*>/gi)]
+    .map(([value]) => value)
     .find((value) => /\bname=["']_csrf["']/i.test(value));
   const csrf = input?.match(/\bvalue=["']([^"']+)["']/i)?.[1];
   assert.match(csrf ?? "", /^[a-f0-9]{64}$/);
@@ -158,20 +170,40 @@ async function create(auth, values = {}) {
 
 describe("Project CRUD", { concurrency: false }, () => {
   beforeEach(async (t) => {
-    records = new Map(); calls = []; failingMethod = undefined;
-    User.findById = (id) => ({ select: () => ({ lean: async () =>
+    records = new Map();
+    calls = [];
+    taskQueries = [];
+    renderedProjectList = undefined;
+    failingMethod = undefined;
+    User.findById = (id) => ({
+      select: () => ({
+        lean: async () =>
           [userA, userB].includes(String(id))
-            ? { _id: new mongoose.Types.ObjectId(id), name: String(id) === userA ? "User A" : "User B", discord_id: "123456789012345678", avatar: null }
+            ? {
+                _id: new mongoose.Types.ObjectId(id),
+                name: String(id) === userA ? "User A" : "User B",
+                discord_id: "123456789012345678",
+                avatar: null,
+              }
             : null,
-      }) });
-    Project.find = (filter) => ({ sort: (order) => ({ lean: async () => {
+      }),
+    });
+    Project.find = (filter) => ({
+      sort: (order) => ({
+        lean: async () => {
           recordCall("find", filter);
-          return matching(filter).sort((left, right) => (left.created_at - right.created_at) * order.created_at);
-        } }) });
-    Project.findOne = (filter) => ({ lean: async () => {
+          return matching(filter).sort(
+            (left, right) => (left.created_at - right.created_at) * order.created_at,
+          );
+        },
+      }),
+    });
+    Project.findOne = (filter) => ({
+      lean: async () => {
         recordCall("findOne", filter);
         return matching(filter)[0] ?? null;
-      } });
+      },
+    });
     Project.create = async ([values], options) => {
       assertTransaction(options);
       recordCall("create", values);
@@ -202,20 +234,25 @@ describe("Project CRUD", { concurrency: false }, () => {
     taskRows = new Map();
     Scrum.deleteMany = async () => ({ deletedCount: 0 });
     Scrum.find = () => ({ sort: () => ({ lean: async () => [] }) });
-    Task.find = ({ project_id }) => ({
-      select(fields) {
-        const keys = ["_id", ...fields.split(" ")];
-        const lean = async () => [...taskRows.values()]
-          .filter(task => String(task.project_id) === String(project_id))
-          .map(task => Object.fromEntries(keys.map(key => [key, task[key]])));
+    Task.find = (filter) => {
+      const query = { filter };
+      taskQueries.push(query);
+      return {
+        select(fields) {
+          query.fields = fields;
+          const keys = ["_id", ...fields.split(" ")];
+          const ids = (filter.project_id.$in ?? [filter.project_id]).map(String);
+          const lean = async () =>
+            [...taskRows.values()]
+              .filter((task) => ids.includes(String(task.project_id)))
+              .map((task) => Object.fromEntries(keys.map((key) => [key, task[key]])));
 
-        return { sort: () => ({ lean }) };
-      },
-    });
+          return { lean, sort: () => ({ lean }) };
+        },
+      };
+    };
     Project.db.transaction = async (operation) => {
-      const snapshot = rows => new Map(
-        [...rows].map(([id, row]) => [id, { ...row }]),
-      );
+      const snapshot = (rows) => new Map([...rows].map(([id, row]) => [id, { ...row }]));
 
       const projectsBefore = snapshot(records);
       const tasksBefore = snapshot(taskRows);
@@ -249,21 +286,40 @@ describe("Project CRUD", { concurrency: false }, () => {
     app.use(express.urlencoded({ extended: false, limit: "16kb" }));
     app.use(express.json({ limit: "16kb" }));
     app.use((req, res, next) => {
-      res.locals.currentUser = null; res.locals.csrfToken = ""; next();
+      res.locals.currentUser = null;
+      res.locals.csrfToken = "";
+      const render = res.render;
+      res.render = function (view, ...args) {
+        if (view === "projects/index") renderedProjectList = args[0];
+        return render.call(this, view, ...args);
+      };
+      next();
     });
-    app.use(session({ name: "projectku.test.sid", secret: "isolated-project-test-secret", store,
-      resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: "lax" } }));
+    app.use(
+      session({
+        name: "projectku.test.sid",
+        secret: "isolated-project-test-secret",
+        store,
+        resave: false,
+        saveUninitialized: false,
+        cookie: { httpOnly: true, sameSite: "lax" },
+      }),
+    );
     // This route exists only in the test harness, never in the production app.
     app.post("/__test/login", (req, res, next) => {
       req.session.userId = req.body.userId;
-      req.session.save((error) => error ? next(error) : res.sendStatus(204));
+      req.session.save((error) => (error ? next(error) : res.sendStatus(204)));
     });
     app.use(projectRouter);
     app.use((err, req, res, next) => {
-      res.status(500).render("error", { title: "Error", statusCode: 500, message: "Request failed" });
+      res
+        .status(500)
+        .render("error", { title: "Error", statusCode: 500, message: "Request failed" });
     });
     server = await new Promise((resolve, reject) => {
-      const listener = app.listen(0, "127.0.0.1", error => error ? reject(error) : resolve(listener));
+      const listener = app.listen(0, "127.0.0.1", (error) =>
+        error ? reject(error) : resolve(listener),
+      );
     });
     baseUrl = `http://127.0.0.1:${server.address().port}`;
   });
@@ -278,7 +334,9 @@ describe("Project CRUD", { concurrency: false }, () => {
     User.findById = originalFindUser;
     if (server) {
       server.closeAllConnections();
-      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await new Promise((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
       server = undefined;
     }
     store.clear();
@@ -286,8 +344,15 @@ describe("Project CRUD", { concurrency: false }, () => {
 
   it("redirects every anonymous project route before any database project access", async () => {
     const id = String(seed()._id);
-    for (const [method, path] of [["GET", "/projects"], ["GET", "/project"], ["GET", `/project/${id}`],
-      ["GET", `/project/${id}/edit`], ["POST", "/project"], ["PUT", `/project/${id}`], ["DELETE", `/project/${id}`]]) {
+    for (const [method, path] of [
+      ["GET", "/projects"],
+      ["GET", "/project"],
+      ["GET", `/project/${id}`],
+      ["GET", `/project/${id}/edit`],
+      ["POST", "/project"],
+      ["PUT", `/project/${id}`],
+      ["DELETE", `/project/${id}`],
+    ]) {
       const response = await request(path, { method });
       assert.equal(response.status, 302, `${method} ${path}`);
       assert.equal(response.headers.get("location"), "/login");
@@ -302,7 +367,9 @@ describe("Project CRUD", { concurrency: false }, () => {
       const response = await request("/projects", { cookie });
       assert.equal(response.status, 302);
       assert.equal(response.headers.get("location"), "/login");
-      const sessions = await new Promise((resolve, reject) => store.all((error, value) => error ? reject(error) : resolve(value)));
+      const sessions = await new Promise((resolve, reject) =>
+        store.all((error, value) => (error ? reject(error) : resolve(value))),
+      );
       assert.ok(Object.values(sessions).every((value) => value.userId !== userId));
     }
     assert.equal(calls.length, 0);
@@ -323,19 +390,163 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(!html.includes("PRIVATE_OTHER_PROJECT"));
   });
 
+  it("shows independent task progress for owned and joined projects only", async () => {
+    const auth = await authenticated();
+    const fixtures = [
+      { project: seed(userA, "PROGRESS_EMPTY"), completions: [], percent: 0 },
+      { project: seed(userA, "PROGRESS_PENDING"), completions: [false, false], percent: 0 },
+      { project: seed(userA, "PROGRESS_THIRD"), completions: [true, false, false], percent: 33 },
+      { project: seed(userB, "PROGRESS_JOINED"), completions: [true, true, false], percent: 67 },
+      { project: seed(userA, "PROGRESS_COMPLETE"), completions: [true, true, true], percent: 100 },
+    ];
+    fixtures[3].project.members = [new mongoose.Types.ObjectId(userA)];
+    for (const { project, completions } of fixtures) seedProgressTasks(project, completions);
+    const outsider = seed(userB, "PRIVATE_PROGRESS_PROJECT");
+    seedProgressTasks(outsider, [true, true, true, true]);
+
+    const response = await request("/projects", { cookie: auth.cookie });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.ok(!html.includes(outsider.title));
+    const visible = new Map(
+      renderedProjectList.projects.map((project) => [String(project._id), project]),
+    );
+    assert.equal(visible.size, fixtures.length);
+    assert.ok(!visible.has(String(outsider._id)));
+    const rows = [...html.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)].map(([row]) => row);
+    for (const { project, completions, percent } of fixtures) {
+      const row = rows.find((row) => row.includes(`href="/project/${project._id}"`));
+      assert.ok(row);
+      const completed = completions.filter(Boolean).length;
+      assert.deepEqual(visible.get(String(project._id)).progress, {
+        total: completions.length,
+        completed,
+        percent,
+      });
+      if (completions.length > 0 && completed === completions.length) {
+        assert.match(
+          row,
+          new RegExp(`class="ku-project-list-complete"[^>]+title="${completed} / ${completions.length}개 완료"`),
+        );
+        assert.match(row, /<span\b[^>]*aria-hidden="true"[^>]*>\s*✓\s*<\/span>/);
+        assert.match(row, /<\/span>\s*완료\s*<\/span>/);
+        assert.doesNotMatch(row, /role="progressbar"/);
+        assert.doesNotMatch(row, /100%/);
+      } else {
+        assert.doesNotMatch(row, /ku-project-list-complete/);
+        assert.match(
+          row,
+          new RegExp(`class="ku-project-list-progress-value"[^>]*>${percent}%<`),
+        );
+        assert.match(
+          row,
+          new RegExp(`aria-label="${project.title}[^\"]*"[^>]+aria-valuenow="${percent}"`),
+        );
+      }
+    }
+
+    assert.equal(taskQueries.length, 1);
+    assert.equal(taskQueries[0].fields, "project_id is_done");
+    assert.deepEqual(
+      taskQueries[0].filter.project_id.$in.map(String).sort(),
+      fixtures.map(({ project }) => String(project._id)).sort(),
+    );
+  });
+
+  it("fetches task progress once for only the nine projects on the current search page", async () => {
+    const auth = await authenticated();
+    const projects = Array.from({ length: 23 }, (_, index) => {
+      const project = seed(
+        userA,
+        `LIST_PROGRESS_${String(index + 1).padStart(2, "0")}`,
+        new Date(2026, 0, index + 1),
+      );
+      seedProgressTasks(project, [true, false, false]);
+      return project;
+    });
+    seedProgressTasks(seed(userA, "OTHER_SEARCH_RESULT"), [true]);
+    seedProgressTasks(seed(userB, "LIST_PROGRESS_PRIVATE"), [true]);
+
+    const response = await request("/projects?q=LIST_PROGRESS_&sort=oldest&page=2", {
+      cookie: auth.cookie,
+    });
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.equal(renderedProjectList.page, 2);
+    assert.equal(renderedProjectList.resultCount, 23);
+    const expected = projects.slice(9, 18);
+    assert.deepEqual(
+      renderedProjectList.projects.map((project) => String(project._id)),
+      expected.map((project) => String(project._id)),
+    );
+    for (const project of expected) {
+      assert.ok(html.includes(`href="/project/${project._id}"`));
+    }
+    for (const project of [...projects.slice(0, 9), ...projects.slice(18)]) {
+      assert.ok(!html.includes(`href="/project/${project._id}"`));
+    }
+    assert.ok(
+      renderedProjectList.projects.every(
+        (project) =>
+          project.progress.total === 3 &&
+          project.progress.completed === 1 &&
+          project.progress.percent === 33,
+      ),
+    );
+    assert.equal(taskQueries.length, 1);
+    assert.equal(taskQueries[0].fields, "project_id is_done");
+    assert.deepEqual(Object.keys(taskQueries[0].filter), ["project_id"]);
+    assert.deepEqual(Object.keys(taskQueries[0].filter.project_id), ["$in"]);
+    assert.deepEqual(
+      taskQueries[0].filter.project_id.$in.map(String),
+      expected.map((project) => String(project._id)),
+    );
+  });
+
+  it("skips task progress queries for an empty accessible list or empty search results", async () => {
+    const auth = await authenticated();
+    seedProgressTasks(seed(userB, "PRIVATE_PROGRESS_PROJECT"), [true]);
+    const empty = await request("/projects", { cookie: auth.cookie });
+    assert.equal(empty.status, 200);
+    await empty.text();
+    assert.deepEqual(renderedProjectList.projects, []);
+    assert.equal(renderedProjectList.totalCount, 0);
+    assert.equal(taskQueries.length, 0);
+
+    seedProgressTasks(seed(userA, "OWN_PROGRESS_PROJECT"), [true, false]);
+    const search = await request("/projects?q=MISSING_PROGRESS_PROJECT", { cookie: auth.cookie });
+    assert.equal(search.status, 200);
+    await search.text();
+    assert.deepEqual(renderedProjectList.projects, []);
+    assert.equal(renderedProjectList.totalCount, 1);
+    assert.equal(renderedProjectList.resultCount, 0);
+    assert.equal(taskQueries.length, 0);
+  });
+
   it("renders only validated Discord avatars beside the current user's name", async () => {
     const auth = await authenticated();
-    const profile = { _id: new mongoose.Types.ObjectId(userA), name: "User A",
-      discord_id: "123456789012345678", avatar: "a_1269e74af4df7417b13759eae50c83dc" };
+    const profile = {
+      _id: new mongoose.Types.ObjectId(userA),
+      name: "User A",
+      discord_id: "123456789012345678",
+      avatar: "a_1269e74af4df7417b13759eae50c83dc",
+    };
     User.findById = () => ({ select: () => ({ lean: async () => profile }) });
     const animated = await (await request("/projects", { cookie: auth.cookie })).text();
-    assert.ok(animated.includes('src="https://cdn.discordapp.com/avatars/123456789012345678/a_1269e74af4df7417b13759eae50c83dc.gif?size=64"'));
+    assert.ok(
+      animated.includes(
+        'src="https://cdn.discordapp.com/avatars/123456789012345678/a_1269e74af4df7417b13759eae50c83dc.gif?size=64"',
+      ),
+    );
     assert.ok(animated.includes('width="28" height="28"'));
     assert.ok(animated.includes('referrerpolicy="no-referrer"'));
     assert.ok(animated.includes("User A님"));
-    assert.match(animated, /<button[^>]+id="accountMenuButton"[^>]+data-bs-toggle="menu"[^>]+aria-expanded="false"/);
+    assert.match(
+      animated,
+      /<button[^>]+id="accountMenuButton"[^>]+data-bs-toggle="menu"[^>]+aria-expanded="false"/,
+    );
     const menu = animated.match(
-      /<form action="\/logout" method="post"[^>]*\bid="accountMenu"[^>]*>([\s\S]*?)<\/form>/
+      /<form action="\/logout" method="post"[^>]*\bid="accountMenu"[^>]*>([\s\S]*?)<\/form>/,
     )?.[1];
 
     assert.ok(menu);
@@ -350,7 +561,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(rejected.includes("ku-avatar-fallback"));
   });
 
-  it("shows project-wide progress and both empty weekly lists", async t => {
+  it("shows project-wide progress and both empty weekly lists", async (t) => {
     t.mock.timers.enable({
       apis: ["Date"],
       now: Date.parse("2026-12-09T12:00:00+09:00"),
@@ -364,13 +575,27 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(empty.includes("다음 주 작업이 없습니다."));
     assert.ok(!empty.includes('role="progressbar"'));
 
-    const first = { _id: new mongoose.Types.ObjectId(), project_id: project._id,
-      title: "First task", deadline: new Date("2026-12-09"), is_done: true,
-      complete_date: new Date("2026-12-08") };
-    const second = { ...first, _id: new mongoose.Types.ObjectId(), title: "Second task", is_done: false };
+    const first = {
+      _id: new mongoose.Types.ObjectId(),
+      project_id: project._id,
+      title: "First task",
+      deadline: new Date("2026-12-09"),
+      is_done: true,
+      complete_date: new Date("2026-12-08"),
+    };
+    const second = {
+      ...first,
+      _id: new mongoose.Types.ObjectId(),
+      title: "Second task",
+      is_done: false,
+    };
     taskRows.set("first", first);
     taskRows.set("second", second);
-    taskRows.set("unrelated", { ...first, _id: new mongoose.Types.ObjectId(), project_id: new mongoose.Types.ObjectId() });
+    taskRows.set("unrelated", {
+      ...first,
+      _id: new mongoose.Types.ObjectId(),
+      project_id: new mongoose.Types.ObjectId(),
+    });
     const half = await (await request(url, { cookie: auth.cookie })).text();
     assert.match(half, /role="progressbar"[^>]+aria-valuenow="50"/);
     assert.ok(half.includes("First task") && half.includes("Second task"));
@@ -379,7 +604,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.match(complete, /role="progressbar"[^>]+aria-valuenow="100"/);
   });
 
-  it("rolls both weekly scrum lists forward at Korean midnight", async t => {
+  it("rolls both weekly scrum lists forward at Korean midnight", async (t) => {
     const boundary = Date.parse("2026-12-16T00:00:00+09:00");
     t.mock.timers.enable({
       apis: ["Date"],
@@ -401,7 +626,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         is_done: false,
         ...fields,
       });
-
     }
 
     addTask("First weekly plan", boundary, { scrum_week: 1 });
@@ -421,13 +645,16 @@ describe("Project CRUD", { concurrency: false }, () => {
       const groups = Array.from(html.matchAll(group));
 
       assert.match(html, heading);
-      assert.deepEqual(groups.map(match => match[1]), ["이번 주 작업", "다음 주 작업"]);
+      assert.deepEqual(
+        groups.map((match) => match[1]),
+        ["이번 주 작업", "다음 주 작업"],
+      );
       for (const [index, titles] of [currentTitles, nextTitles].entries()) {
         const content = groups[index][2];
         assert.ok(content.includes(`${titles.length}개`));
         const links = content.matchAll(/href="\/task\/([^"]+)"/g);
-        const ids = titles.map(title => String(taskRows.get(title)._id));
-        const displayed = Array.from(links, match => match[1]);
+        const ids = titles.map((title) => String(taskRows.get(title)._id));
+        const displayed = Array.from(links, (match) => match[1]);
         assert.deepEqual(displayed.sort(), ids.sort());
       }
 
@@ -451,11 +678,19 @@ describe("Project CRUD", { concurrency: false }, () => {
 
   it("creates, reads, edits and deletes one project through real HTTP routes", async () => {
     const auth = await authenticated();
-    const { id, location } = await create(auth, { title: "  First project  ", description: "  First description  " });
+    const { id, location } = await create(auth, {
+      title: "  First project  ",
+      description: "  First description  ",
+    });
     assert.equal(records.get(id).title, "First project");
     assert.equal(records.get(id).description, "First description");
     assert.equal(String(records.get(id).owner_id), userA);
-    taskRows.set("own", { _id: new mongoose.Types.ObjectId(), project_id: id, title: "My task", deadline: new Date() });
+    taskRows.set("own", {
+      _id: new mongoose.Types.ObjectId(),
+      project_id: id,
+      title: "My task",
+      deadline: new Date(),
+    });
     const otherId = seed(userB)._id;
     taskRows.set("other", { project_id: otherId });
     legacyReports.set("own", { project_id: records.get(id)._id });
@@ -464,12 +699,24 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(detail.status, 200);
     assert.ok((await detail.text()).includes("First project"));
     assert.equal((await request(`/project/${id}/edit`, { cookie: auth.cookie })).status, 200);
-    const updated = await request(`/project/${id}`, { cookie: auth.cookie, method: "PUT",
-      form: { _csrf: auth.csrf, title: "Updated project", description: "Updated description", git_repo_url: "https://github.com/example/repo.git" } });
+    const updated = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "PUT",
+      form: {
+        _csrf: auth.csrf,
+        title: "Updated project",
+        description: "Updated description",
+        git_repo_url: "https://github.com/example/repo.git",
+      },
+    });
     assert.equal(updated.status, 303);
     assert.equal(updated.headers.get("location"), `/project/${id}?updated=1`);
     assert.equal(records.get(id).title, "Updated project");
-    const deleted = await request(`/project/${id}`, { cookie: auth.cookie, method: "DELETE", form: { _csrf: auth.csrf } });
+    const deleted = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "DELETE",
+      form: { _csrf: auth.csrf },
+    });
     assert.equal(deleted.status, 303);
     assert.equal(deleted.headers.get("location"), "/projects?deleted=1");
     assert.ok(!records.has(id));
@@ -486,24 +733,30 @@ describe("Project CRUD", { concurrency: false }, () => {
     const privateProject = seed(userB, "PRIVATE_OTHER_PROJECT");
     privateProject.description = "only-other";
 
-    const description = await request(`/projects?q=${encodeURIComponent("로그인")}`, { cookie: auth.cookie });
+    const description = await request(`/projects?q=${encodeURIComponent("로그인")}`, {
+      cookie: auth.cookie,
+    });
     const descriptionHtml = await description.text();
     assert.equal(description.status, 200);
     assert.ok(descriptionHtml.includes("Alpha project"));
     assert.ok(!descriptionHtml.includes("C++ (초안)"));
 
-    const literal = await request(`/projects?q=${encodeURIComponent("c++ (초안)")}`, { cookie: auth.cookie });
+    const literal = await request(`/projects?q=${encodeURIComponent("c++ (초안)")}`, {
+      cookie: auth.cookie,
+    });
     const literalHtml = await literal.text();
     assert.equal(literal.status, 200);
     assert.ok(literalHtml.includes("C++ (초안)"));
     assert.ok(literalHtml.includes("검색 결과 1개 · 전체 2개"));
 
-    const missing = await request(`/projects?q=only-other&owner_id=${userB}`, { cookie: auth.cookie });
+    const missing = await request(`/projects?q=only-other&owner_id=${userB}`, {
+      cookie: auth.cookie,
+    });
     const missingHtml = await missing.text();
     assert.equal(missing.status, 200);
     assert.ok(missingHtml.includes("검색한 프로젝트가 없어요."));
     assert.ok(!missingHtml.includes("PRIVATE_OTHER_PROJECT"));
-    for (const call of calls.filter(call => call.method === "find")) {
+    for (const call of calls.filter((call) => call.method === "find")) {
       assert.deepEqual(call.filter, { $or: [{ owner_id: userA }, { members: userA }] });
     }
   });
@@ -514,7 +767,9 @@ describe("Project CRUD", { concurrency: false }, () => {
     seed(userA, "라마바 프로젝트", new Date("2026-02-01"));
     const oldest = await (await request("/projects?sort=oldest", { cookie: auth.cookie })).text();
     const title = await (await request("/projects?sort=title", { cookie: auth.cookie })).text();
-    const unknown = await (await request("/projects?sort=__proto__", { cookie: auth.cookie })).text();
+    const unknown = await (
+      await request("/projects?sort=__proto__", { cookie: auth.cookie })
+    ).text();
     assert.ok(oldest.indexOf("가나다 프로젝트") < oldest.indexOf("라마바 프로젝트"));
     assert.ok(title.indexOf("가나다 프로젝트") < title.indexOf("라마바 프로젝트"));
     assert.ok(unknown.indexOf("라마바 프로젝트") < unknown.indexOf("가나다 프로젝트"));
@@ -533,10 +788,18 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(!html.includes("ITEM_09") && !html.includes("ITEM_19"));
     assert.ok(!html.includes("PRIVATE_OTHER_PROJECT"));
     assert.ok(html.includes("2 / 3 페이지"));
-    const links = [...html.matchAll(/href="(\/projects\?[^\"]+)"/g)]
-      .map((match) => new URL(match[1].replaceAll("&amp;", "&"), baseUrl));
-    assert.deepEqual(links.map((url) => url.searchParams.get("page")), ["1", "3"]);
-    assert.ok(links.every((url) => url.searchParams.get("q") === "ITEM_" && url.searchParams.get("sort") === "oldest"));
+    const links = [...html.matchAll(/href="(\/projects\?[^\"]+)"/g)].map(
+      (match) => new URL(match[1].replaceAll("&amp;", "&"), baseUrl),
+    );
+    assert.deepEqual(
+      links.map((url) => url.searchParams.get("page")),
+      ["1", "3"],
+    );
+    assert.ok(
+      links.every(
+        (url) => url.searchParams.get("q") === "ITEM_" && url.searchParams.get("sort") === "oldest",
+      ),
+    );
 
     for (const page of ["-1", "bad", "0"]) {
       const first = await (await request(`/projects?page=${page}`, { cookie: auth.cookie })).text();
@@ -552,11 +815,22 @@ describe("Project CRUD", { concurrency: false }, () => {
   it("returns field-linked errors and retains entered values without changing the project", async () => {
     const auth = await authenticated();
     const record = seed(userA, "Keep this title");
-    const response = await request(`/project/${record._id}`, { cookie: auth.cookie, method: "PUT",
-      form: { _csrf: auth.csrf, title: "", description: "내용은 그대로 남기기", git_repo_url: "https://example.test/repo" } });
+    const response = await request(`/project/${record._id}`, {
+      cookie: auth.cookie,
+      method: "PUT",
+      form: {
+        _csrf: auth.csrf,
+        title: "",
+        description: "내용은 그대로 남기기",
+        git_repo_url: "https://example.test/repo",
+      },
+    });
     const html = await response.text();
     assert.equal(response.status, 400);
-    assert.match(html, /id="projectTitle"[^>]*aria-invalid="true"[^>]*aria-describedby="titleHelp titleError"/);
+    assert.match(
+      html,
+      /id="projectTitle"[^>]*aria-invalid="true"[^>]*aria-describedby="titleHelp titleError"/,
+    );
     assert.match(html, /id="projectRepository"[^>]*aria-invalid="true"/);
     assert.ok(html.includes('href="#projectTitle"') && html.includes('href="#projectRepository"'));
     assert.ok(html.includes("내용은 그대로 남기기"));
@@ -569,10 +843,17 @@ describe("Project CRUD", { concurrency: false }, () => {
     const record = seed(userA, "Owner-only title");
     const auth = await authenticated(userB);
     const id = String(record._id);
-    for (const [method, path] of [["GET", `/project/${id}`], ["GET", `/project/${id}/edit`],
-      ["PUT", `/project/${id}`], ["DELETE", `/project/${id}`]]) {
-      const response = await request(path, { cookie: auth.cookie, method,
-        ...(method === "GET" ? {} : { form: { _csrf: auth.csrf, title: "Stolen project" } }) });
+    for (const [method, path] of [
+      ["GET", `/project/${id}`],
+      ["GET", `/project/${id}/edit`],
+      ["PUT", `/project/${id}`],
+      ["DELETE", `/project/${id}`],
+    ]) {
+      const response = await request(path, {
+        cookie: auth.cookie,
+        method,
+        ...(method === "GET" ? {} : { form: { _csrf: auth.csrf, title: "Stolen project" } }),
+      });
       assert.equal(response.status, 404, method);
       assert.ok(!(await response.text()).includes("Owner-only title"));
     }
@@ -584,8 +865,11 @@ describe("Project CRUD", { concurrency: false }, () => {
     const auth = await authenticated();
     for (const id of ["invalid-id", "507f1f77bcf86cd799439099"]) {
       for (const method of ["GET", "PUT", "DELETE"]) {
-        const response = await request(`/project/${id}`, { cookie: auth.cookie, method,
-          ...(method === "GET" ? {} : { form: { _csrf: auth.csrf, title: "Valid title" } }) });
+        const response = await request(`/project/${id}`, {
+          cookie: auth.cookie,
+          method,
+          ...(method === "GET" ? {} : { form: { _csrf: auth.csrf, title: "Valid title" } }),
+        });
         assert.equal(response.status, 404, `${method} ${id}`);
       }
     }
@@ -597,9 +881,16 @@ describe("Project CRUD", { concurrency: false }, () => {
     const other = await authenticated(userB);
     const id = String(seed()._id);
     for (const token of [undefined, "wrong-token", other.csrf]) {
-      for (const [method, path] of [["POST", "/project"], ["PUT", `/project/${id}`], ["DELETE", `/project/${id}`]]) {
-        const response = await request(path, { cookie: auth.cookie, method,
-          form: { title: "Attempted change", ...(token === undefined ? {} : { _csrf: token }) } });
+      for (const [method, path] of [
+        ["POST", "/project"],
+        ["PUT", `/project/${id}`],
+        ["DELETE", `/project/${id}`],
+      ]) {
+        const response = await request(path, {
+          cookie: auth.cookie,
+          method,
+          form: { title: "Attempted change", ...(token === undefined ? {} : { _csrf: token }) },
+        });
         assert.equal(response.status, 403, method);
       }
     }
@@ -610,12 +901,19 @@ describe("Project CRUD", { concurrency: false }, () => {
   it("uses the router's form method override and accepts the CSRF header", async () => {
     const auth = await authenticated();
     const id = String(seed()._id);
-    const updated = await request(`/project/${id}`, { cookie: auth.cookie, method: "POST",
-      form: { _method: "PUT", _csrf: auth.csrf, title: "Form update" } });
+    const updated = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "POST",
+      form: { _method: "PUT", _csrf: auth.csrf, title: "Form update" },
+    });
     assert.equal(updated.status, 303);
     assert.equal(records.get(id).title, "Form update");
-    const deleted = await request(`/project/${id}`, { cookie: auth.cookie, method: "POST",
-      headers: { "x-csrf-token": auth.csrf }, form: { _method: "DELETE" } });
+    const deleted = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "POST",
+      headers: { "x-csrf-token": auth.csrf },
+      form: { _method: "DELETE" },
+    });
     assert.equal(deleted.status, 303);
     assert.ok(!records.has(id));
   });
@@ -623,9 +921,16 @@ describe("Project CRUD", { concurrency: false }, () => {
   it("validates required fields, types and length without creating or changing data", async () => {
     const auth = await authenticated();
     const record = seed();
-    for (const values of [{}, { title: "  " }, { title: ["array"] }, { title: { value: "object" } },
-      { title: "x".repeat(101) }, { title: "Valid", description: "x".repeat(2001) },
-      { title: "Valid", description: [] }, { title: "Valid", git_repo_url: [] }]) {
+    for (const values of [
+      {},
+      { title: "  " },
+      { title: ["array"] },
+      { title: { value: "object" } },
+      { title: "x".repeat(101) },
+      { title: "Valid", description: "x".repeat(2001) },
+      { title: "Valid", description: [] },
+      { title: "Valid", git_repo_url: [] },
+    ]) {
       const response = await request("/project", {
         cookie: auth.cookie,
         method: "POST",
@@ -639,8 +944,11 @@ describe("Project CRUD", { concurrency: false }, () => {
 
       assert.equal(response.status, 400);
     }
-    const invalidUpdate = await request(`/project/${record._id}`, { cookie: auth.cookie, method: "PUT",
-      form: { _csrf: auth.csrf, title: "" } });
+    const invalidUpdate = await request(`/project/${record._id}`, {
+      cookie: auth.cookie,
+      method: "PUT",
+      form: { _csrf: auth.csrf, title: "" },
+    });
     assert.equal(invalidUpdate.status, 400);
     assert.equal(records.size, 1);
     assert.equal(record.title, "Owner project");
@@ -648,15 +956,29 @@ describe("Project CRUD", { concurrency: false }, () => {
 
   it("accepts length boundaries and ignores ownership, timestamps and extra body fields", async () => {
     const auth = await authenticated();
-    const { id } = await create(auth, { title: "x".repeat(100), description: "y".repeat(2000),
-      owner_id: userB, created_at: "1900-01-01", injected: "not-a-project-field" });
+    const { id } = await create(auth, {
+      title: "x".repeat(100),
+      description: "y".repeat(2000),
+      owner_id: userB,
+      created_at: "1900-01-01",
+      injected: "not-a-project-field",
+    });
     const record = records.get(id);
     assert.equal(String(record.owner_id), userA);
     assert.ok(record.created_at instanceof Date);
     assert.equal(record.injected, undefined);
     const createdAt = record.created_at;
-    const updated = await request(`/project/${id}`, { cookie: auth.cookie, method: "PUT",
-      form: { _csrf: auth.csrf, title: "Still owned", owner_id: userB, created_at: "1900-01-01", injected: "bad" } });
+    const updated = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "PUT",
+      form: {
+        _csrf: auth.csrf,
+        title: "Still owned",
+        owner_id: userB,
+        created_at: "1900-01-01",
+        injected: "bad",
+      },
+    });
     assert.equal(updated.status, 303);
     assert.equal(String(record.owner_id), userA);
     assert.equal(record.created_at, createdAt);
@@ -665,10 +987,17 @@ describe("Project CRUD", { concurrency: false }, () => {
 
   it("accepts GitHub repository links and rejects alternate hosts, credentials and URL extras", async () => {
     const auth = await authenticated();
-    for (const url of ["http://github.com/owner/repo", "https://github.com.evil.test/owner/repo",
-      "https://github.com@evil.test/owner/repo", "https://name:secret@github.com/owner/repo",
-      "https://github.com/owner/repo?tab=readme", "https://github.com/owner/repo#readme",
-      "https://github.com/owner/repo/issues", "javascript:alert(1)", "x".repeat(301)]) {
+    for (const url of [
+      "http://github.com/owner/repo",
+      "https://github.com.evil.test/owner/repo",
+      "https://github.com@evil.test/owner/repo",
+      "https://name:secret@github.com/owner/repo",
+      "https://github.com/owner/repo?tab=readme",
+      "https://github.com/owner/repo#readme",
+      "https://github.com/owner/repo/issues",
+      "javascript:alert(1)",
+      "x".repeat(301),
+    ]) {
       const response = await request("/project", {
         cookie: auth.cookie,
         method: "POST",
@@ -684,7 +1013,12 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(response.status, 400, url);
     }
     assert.equal(records.size, 0);
-    for (const url of ["", "https://github.com/owner/repo", "https://github.com/owner/repo.git", "https://github.com/owner/repo/"]) {
+    for (const url of [
+      "",
+      "https://github.com/owner/repo",
+      "https://github.com/owner/repo.git",
+      "https://github.com/owner/repo/",
+    ]) {
       await create(auth, { git_repo_url: url });
     }
     assert.equal(records.size, 4);
@@ -694,8 +1028,11 @@ describe("Project CRUD", { concurrency: false }, () => {
     const auth = await authenticated();
     const { id } = await create(auth);
     failingMethod = "deleteTasks";
-    const response = await request(`/project/${id}`, { cookie: auth.cookie, method: "DELETE",
-      form: { _csrf: auth.csrf } });
+    const response = await request(`/project/${id}`, {
+      cookie: auth.cookie,
+      method: "DELETE",
+      form: { _csrf: auth.csrf },
+    });
     assert.equal(response.status, 500);
     assert.ok(records.has(id));
   });
@@ -716,9 +1053,16 @@ describe("Project CRUD", { concurrency: false }, () => {
   it("validates the current repo field and preserves legacy selections in edit forms", async () => {
     const auth = await authenticated();
     const project = seed();
-    const html = await (await request(`/project/${project._id}/edit`, { cookie: auth.cookie })).text();
+    const html = await (
+      await request(`/project/${project._id}/edit`, { cookie: auth.cookie })
+    ).text();
     assert.ok(html.includes('value="example/project" selected'));
-    for (const repo of ["owner/..", "owner/repo/extra", "https://example.test/repo", { name: "test" }]) {
+    for (const repo of [
+      "owner/..",
+      "owner/repo/extra",
+      "https://example.test/repo",
+      { name: "test" },
+    ]) {
       const response = await request("/project", {
         cookie: auth.cookie,
         method: "POST",
@@ -745,13 +1089,16 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.match(html, /<input[^>]*name="git_repo_url"/);
 
     const { id } = await create(auth, {
-      git_repo: "team/selected", git_repo_url: "https://github.com/team/manual.git",
+      git_repo: "team/selected",
+      git_repo_url: "https://github.com/team/manual.git",
     });
     assert.equal(records.get(id).git_repo, "team/manual");
-    const update = (values) => request(`/project/${id}`, {
-      cookie: auth.cookie, method: "PUT",
-      form: { _csrf: auth.csrf, title: "Updated", ...values },
-    });
+    const update = (values) =>
+      request(`/project/${id}`, {
+        cookie: auth.cookie,
+        method: "PUT",
+        form: { _csrf: auth.csrf, title: "Updated", ...values },
+      });
     assert.equal((await update({})).status, 303);
     assert.equal(records.get(id).git_repo, "team/manual");
     assert.equal((await update({ git_repo: "team/listed", git_repo_url: "" })).status, 303);
@@ -763,7 +1110,10 @@ describe("Project CRUD", { concurrency: false }, () => {
   it("escapes stored project text and keeps database failure details out of HTML", async () => {
     const auth = await authenticated();
     const payload = '<img src=x onerror="alert(1)">';
-    const { id } = await create(auth, { title: payload, description: '<script>alert("unsafe")</script>' });
+    const { id } = await create(auth, {
+      title: payload,
+      description: '<script>alert("unsafe")</script>',
+    });
     for (const path of ["/projects", `/project/${id}`, `/project/${id}/edit`]) {
       const response = await request(path, { cookie: auth.cookie });
       const html = await response.text();
@@ -772,8 +1122,13 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.ok(!html.includes('<script>alert("unsafe")</script>'), path);
       assert.ok(html.includes("&lt;img"), path);
     }
-    for (const [method, path, failed] of [["GET", "/projects", "find"], ["GET", `/project/${id}`, "findOne"],
-      ["POST", "/project", "create"], ["PUT", `/project/${id}`, "findOneAndUpdate"], ["DELETE", `/project/${id}`, "findOneAndDelete"]]) {
+    for (const [method, path, failed] of [
+      ["GET", "/projects", "find"],
+      ["GET", `/project/${id}`, "findOne"],
+      ["POST", "/project", "create"],
+      ["PUT", `/project/${id}`, "findOneAndUpdate"],
+      ["DELETE", `/project/${id}`, "findOneAndDelete"],
+    ]) {
       failingMethod = failed;
       const form = {
         _csrf: auth.csrf,
@@ -797,7 +1152,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     const createdAtMs = Date.parse("2026-12-09T08:37:45.678+09:00");
     const firstDeadlineMs = Date.parse("2026-12-16T00:00:00+09:00");
 
-    it("sets first-week task deadlines at Korean midnight", async t => {
+    it("sets first-week task deadlines at Korean midnight", async (t) => {
       t.mock.timers.enable({
         apis: ["Date"],
         now: createdAtMs,
@@ -814,9 +1169,12 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(project.total_weeks, 1);
       assert.ok(!Object.hasOwn(project, "scrum_week"));
       const tasks = plannedTasks(id, 1);
-      assert.deepEqual(tasks.map(task => task.title), titles);
-      assert.ok(tasks.every(task => task.deadline.getTime() === firstDeadlineMs));
-      assert.ok(tasks.every(task => task.is_done === false));
+      assert.deepEqual(
+        tasks.map((task) => task.title),
+        titles,
+      );
+      assert.ok(tasks.every((task) => task.deadline.getTime() === firstDeadlineMs));
+      assert.ok(tasks.every((task) => task.is_done === false));
 
       const page = await request(`/project/${id}`, { cookie: auth.cookie });
       assert.equal(page.status, 200);
@@ -824,13 +1182,18 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (const title of titles) assert.ok(html.includes(title));
     });
 
-    it("keeps legacy weekly reports separate from dated team scrum routes", async t => {
+    it("keeps legacy weekly reports separate from dated team scrum routes", async (t) => {
       const auth = await authenticated();
       const project = seed();
       project.scrum_week = 2;
       const projectUrl = `/project/${project._id}`;
       const reportUrl = projectUrl + "/scrum";
-      const oldReport = { project_id: project._id, week: 2, report: "Old form", plan: "Another week" };
+      const oldReport = {
+        project_id: project._id,
+        week: 2,
+        report: "Old form",
+        plan: "Another week",
+      };
       legacyReports.set("old", oldReport);
       t.mock.method(Scrum, "create", async () => {
         assert.fail("The legacy weekly form must not create a dated team scrum");
@@ -867,7 +1230,7 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(taskRows.size, 0);
     });
 
-    it("uses the Korean creation date across midnight", async t => {
+    it("uses the Korean creation date across midnight", async (t) => {
       const midnight = Date.parse("2027-01-01T00:00:00+09:00");
       t.mock.timers.enable({
         apis: ["Date"],
@@ -888,14 +1251,11 @@ describe("Project CRUD", { concurrency: false }, () => {
         plannedTasks(after.id, 1)[0].deadline.getTime(),
         Date.parse("2027-01-08T00:00:00+09:00"),
       );
-
     });
 
     it("requires an explicit project duration between 1 and 52", async () => {
       const auth = await authenticated();
-      const invalidCounts = [
-        undefined, "", " ", "0", "-1", "1.5", "many", "53", ["1", "2"],
-      ];
+      const invalidCounts = [undefined, "", " ", "0", "-1", "1.5", "many", "53", ["1", "2"]];
 
       for (const count of invalidCounts) {
         const response = await request("/project", {
@@ -985,16 +1345,23 @@ describe("Project CRUD", { concurrency: false }, () => {
     it("accepts full-year maximum task plans and ten maximum-size typed fields in one form", async () => {
       const auth = await authenticated();
       const fields = Array.from({ length: 10 }, (_, index) => ({
-        label: String(index) + "항".repeat(39), type: "string", value: "나".repeat(300),
+        label: String(index) + "항".repeat(39),
+        type: "string",
+        value: "나".repeat(300),
       }));
-      const plans = { totalWeeks: "52", title: "가".repeat(100), description: "다".repeat(2000),
-        custom_fields_present: "1", custom_label: fields.map(field => field.label),
-        custom_type: fields.map(field => field.type), custom_value: fields.map(field => field.value) };
+      const plans = {
+        totalWeeks: "52",
+        title: "가".repeat(100),
+        description: "다".repeat(2000),
+        custom_fields_present: "1",
+        custom_label: fields.map((field) => field.label),
+        custom_type: fields.map((field) => field.type),
+        custom_value: fields.map((field) => field.value),
+      };
       for (let week = 1; week <= 52; week++) {
         plans["weekPlan" + week] = Array.from({ length: 20 }, (_, index) =>
           (week + "-" + index).padEnd(100, "가"),
         );
-
       }
 
       const { id } = await create(auth, plans);
@@ -1006,19 +1373,28 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (let week = 1; week <= 52; week++) {
         const expected = plans["weekPlan" + week];
         const tasks = plannedTasks(id, week);
-        assert.deepEqual(tasks.map(task => task.title), expected);
+        assert.deepEqual(
+          tasks.map((task) => task.title),
+          expected,
+        );
         const due = firstDeadline + (week - 1) * weekMs;
-        assert.ok(tasks.every(task => task.deadline.getTime() === due));
+        assert.ok(tasks.every((task) => task.deadline.getTime() === due));
       }
     });
 
     it("requires a valid first plan before persisting anything", async () => {
       const auth = await authenticated();
       const invalidPlans = [
-        undefined, "  ", "x".repeat(101), [],
-        ["", "  "], ["Keep task", 1],
-        ["Keep task", { title: "Nested" }], ["Two\nlines", "Task"],
-        ["Keep task", "x".repeat(101)], Array(21).fill("Task"),
+        undefined,
+        "  ",
+        "x".repeat(101),
+        [],
+        ["", "  "],
+        ["Keep task", 1],
+        ["Keep task", { title: "Nested" }],
+        ["Two\nlines", "Task"],
+        ["Keep task", "x".repeat(101)],
+        Array(21).fill("Task"),
         Array(21).fill("Task").join("\n"),
       ];
 
@@ -1055,11 +1431,17 @@ describe("Project CRUD", { concurrency: false }, () => {
         weekPlan2: ["  Next task  ", "  ", "Discuss, review"],
       });
 
-      assert.deepEqual(plannedTasks(id, 1).map(task => task.title), titles);
+      assert.deepEqual(
+        plannedTasks(id, 1).map((task) => task.title),
+        titles,
+      );
 
       assert.equal(records.get(id).total_weeks, 2);
       const nextTitles = ["Next task", "Discuss, review"];
-      assert.deepEqual(plannedTasks(id, 2).map(task => task.title), nextTitles);
+      assert.deepEqual(
+        plannedTasks(id, 2).map((task) => task.title),
+        nextTitles,
+      );
     });
 
     it("restores individual titles after another field fails", async () => {
@@ -1123,7 +1505,5 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(legacyReports.size, 1);
       assert.equal(taskRows.size, 1);
     });
-
   });
-
 });

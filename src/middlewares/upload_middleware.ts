@@ -36,12 +36,19 @@ const receiveFiles = uploads.fields([
 export const parseTaskUploads: RequestHandler = (req, res, next) => {
   receiveFiles(req, res, (err: unknown) => {
     if (!err) return next();
-    const limits = ["LIMIT_FILE_SIZE", "LIMIT_PART_COUNT", "LIMIT_FILE_COUNT",
-      "LIMIT_FIELD_COUNT", "LIMIT_FIELD_VALUE"];
+    const limits = [
+      "LIMIT_FILE_SIZE",
+      "LIMIT_PART_COUNT",
+      "LIMIT_FILE_COUNT",
+      "LIMIT_FIELD_COUNT",
+      "LIMIT_FIELD_VALUE",
+    ];
     const tooLarge = err instanceof multer.MulterError && limits.includes(err.code);
-    next(Object.assign(new Error("Invalid task upload"), {
-      status: tooLarge ? 413 : 400,
-    }));
+    next(
+      Object.assign(new Error("Invalid task upload"), {
+        status: tooLarge ? 413 : 400,
+      }),
+    );
   });
 };
 
@@ -72,8 +79,13 @@ export function readUploadedPhoto(file: Express.Multer.File) {
 
 export function readUploadedAttachment(file: Express.Multer.File) {
   const filename = win32.basename(file.originalname).trim();
-  if (!file.buffer.length || !filename || filename === "." ||
-      filename === ".." || /\p{Cc}/u.test(filename)) {
+  if (
+    !file.buffer.length ||
+    !filename ||
+    filename === "." ||
+    filename === ".." ||
+    /\p{Cc}/u.test(filename)
+  ) {
     throw Object.assign(new Error("Invalid attachment"), { status: 400 });
   }
 
@@ -81,7 +93,6 @@ export function readUploadedAttachment(file: Express.Multer.File) {
     filename,
     data: file.buffer,
   };
-
 }
 
 function setFileHeaders(res: Response, type: string) {
@@ -104,9 +115,7 @@ type StoredAttachment = {
   filename?: string | null;
 };
 
-export function sendTaskAttachment(
-  res: Response, attachment: StoredAttachment | null | undefined,
-) {
+export function sendTaskAttachment(res: Response, attachment: StoredAttachment | null | undefined) {
   if (!attachment?.data?.length || !attachment.filename) return res.sendStatus(404);
   res.attachment(attachment.filename);
   setFileHeaders(res, "application/octet-stream");
@@ -121,8 +130,10 @@ async function withLegacyPhoto(
   const name = /^\/uploads\/([a-f0-9]{10}\.[a-z0-9]+)$/i.exec(legacyUrl ?? "")?.[1];
   if (!name) return false;
 
-  const file = await open(new URL(name, legacyUploads),
-    constants.O_RDONLY | constants.O_NOFOLLOW).catch((error) => {
+  const file = await open(
+    new URL(name, legacyUploads),
+    constants.O_RDONLY | constants.O_NOFOLLOW,
+  ).catch((error) => {
     if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) return null;
     throw error;
   });
@@ -144,7 +155,8 @@ async function withLegacyPhoto(
 }
 
 export async function hasTaskPhoto(
-  photo: StoredPhoto | null | undefined, legacyUrl?: string | null,
+  photo: StoredPhoto | null | undefined,
+  legacyUrl?: string | null,
 ) {
   if (photo?.data) return Boolean(photoType(photo.data));
   // 일반 작업 조회에서는 바이트를 제외하므로 업로드 시 확인한 형식을 사용한다.
@@ -153,7 +165,9 @@ export async function hasTaskPhoto(
 }
 
 export async function sendTaskPhoto(
-  res: Response, photo: StoredPhoto | null | undefined, legacyUrl?: string | null,
+  res: Response,
+  photo: StoredPhoto | null | undefined,
+  legacyUrl?: string | null,
 ) {
   if (photo?.data) {
     const type = photoType(photo.data);

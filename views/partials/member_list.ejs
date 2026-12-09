@@ -1,15 +1,38 @@
   <section class="ku-panel" aria-labelledby="membersTitle">
-    <div class="ku-panel-heading"><h2 id="membersTitle">함께하는 사람 <span><%= people.length %>명</span></h2></div>
+    <div class="ku-team-list-heading">
+      <h2 id="membersTitle">함께하는 사람 <span class="ku-team-count"><%= people.length %>명</span></h2>
+      <p>이 프로젝트의 작업과 기록을 함께 관리합니다.</p>
+    </div>
     <ul class="list-group list-group-flush ku-team-list">
       <% for (const person of people) { %>
-        <li class="list-group-item ku-team-person">
-          <% if (person.avatarUrl) { %><img class="ku-user-avatar" src="<%= person.avatarUrl %>" alt="" width="28" height="28" referrerpolicy="no-referrer" data-profile-avatar><% } %>
-          <span class="ku-user-avatar ku-avatar-fallback" aria-hidden="true" <%= person.avatarUrl ? 'hidden' : '' %>><%= Array.from(person.name)[0] || '?' %></span>
-          <div class="ku-team-person-name"><strong class="ku-break"><%= person.name %></strong><span class="fg-secondary"><%= person.owner ? '소유자' : '참여자' %><%= person.id === String(currentUser._id) ? ' · 나' : '' %></span></div>
-          <% if (isOwner && !person.owner) { %>
-            <details class="ku-inline-confirm"><summary>내보내기</summary><form method="post" action="/project/<%= project._id %>/members/<%= person.id %>/remove"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><p>참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다. 작성한 스크럼은 남습니다.</p><button class="btn-outline theme-danger btn-sm" type="submit">내보내기 확인</button></form></details>
-          <% } %>
-        </li>
+      <% const canRemove = isOwner && !person.owner; %>
+      <li class="list-group-item ku-team-member">
+        <% if (canRemove) { %>
+        <details class="ku-member-remove">
+          <summary class="ku-team-person">
+        <% } else { %>
+        <div class="ku-team-person">
+        <% } %>
+        <% if (person.avatarUrl) { %><img class="ku-user-avatar" src="<%= person.avatarUrl %>" alt="" width="40" height="40" referrerpolicy="no-referrer" data-profile-avatar><% } %>
+        <span class="ku-user-avatar ku-avatar-fallback" aria-hidden="true" <%= person.avatarUrl ? 'hidden' : '' %>><%= Array.from(person.name)[0] || '?' %></span>
+        <div class="ku-team-person-name"><div class="ku-team-name-line"><strong class="ku-break"><%= person.name %></strong><% if (person.id === String(currentUser._id)) { %><span class="ku-team-self">나</span><% } %></div><span class="fg-secondary"><%= person.owner ? '소유자' : '참여자' %></span></div>
+        <% if (canRemove) { %>
+            <span class="btn-outline theme-secondary ku-team-button ku-member-remove-toggle">내보내기</span>
+          </summary>
+          <form class="ku-member-remove-form" method="post" action="/project/<%= project._id %>/members/<%= person.id %>/remove">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <p><strong><%= person.name %></strong>님을 프로젝트에서 내보낼까요?</p>
+            <p class="fg-secondary">참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다. 작성한 스크럼은 남습니다.</p>
+            <div class="ku-team-confirm-actions">
+              <button class="btn-outline theme-secondary ku-team-button" type="button" data-close-confirmation>취소</button>
+              <button class="btn-solid theme-danger ku-team-button" type="submit">내보내기 확인</button>
+            </div>
+          </form>
+        </details>
+        <% } else { %>
+        </div>
+        <% } %>
+      </li>
       <% } %>
     </ul>
   </section>

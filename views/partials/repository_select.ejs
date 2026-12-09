@@ -19,13 +19,13 @@
       <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %>>
       <option value="">연결 안 함</option>
       <% if (selectedRepo && !hasSelectedRepo) { %>
-        <option value="<%= selectedRepo %>" selected><%= selectedRepo %></option>
+      <option value="<%= selectedRepo %>" selected><%= selectedRepo %></option>
       <% } %>
       <% repos.forEach(repo => { %>
-        <option value="<%= repo.full_name %>"
-          <%= selectedRepo === repo.full_name ? 'selected' : '' %>>
-          <%= repo.full_name %>
-        </option>
+      <option value="<%= repo.full_name %>"
+        <%= selectedRepo === repo.full_name ? 'selected' : '' %>>
+        <%= repo.full_name %>
+      </option>
       <% }) %>
     </select>
     <template id="repositoryCombobox">
@@ -51,11 +51,11 @@
     </template>
   </div>
   <% if (repoNotice) { %>
-    <p class="form-text mt-3 mb-0" id="repoNotice"><%= repoNotice %></p>
+  <p class="form-text mt-3 mb-0" id="repoNotice"><%= repoNotice %></p>
   <% } %>
   <% if (repoError) { %>
-    <p class="invalid-feedback d-block mt-3 mb-0" id="repoSelectionError">
-      <%= repoError %>
-    </p>
+  <p class="invalid-feedback d-block mt-3 mb-0" id="repoSelectionError">
+    <%= repoError %>
+  </p>
   <% } %>
 </div>

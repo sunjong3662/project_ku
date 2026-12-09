@@ -2,6 +2,10 @@
 .git
 .github/
 .handoff/
+/project-ku_logo.png
+/project-ku_투명_logo.png
+/프로젝트 결과보고서 양식.pptx
+~$*
 
 # 개인 환경설정과 실행 로그
 .env

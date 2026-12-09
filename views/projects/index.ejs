@@ -69,6 +69,7 @@
                 <%= project.title %>
               </a>
             </h2>
+            <span class="ku-project-role"><%= String(project.owner_id) === String(currentUser._id) ? '소유자' : '참여 중' %> · <%= 1 + (project.members || []).length %>명</span>
             <p><%= project.description ? project.description.slice(0, 120) : '아직 설명이 없습니다.' %><%= project.description && project.description.length > 120 ? '…' : '' %></p>
           </div>
           <span class="ku-project-arrow" aria-hidden="true">→</span>

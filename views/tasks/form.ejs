@@ -19,6 +19,7 @@
 <div class="ku-page-heading">
   <h1 class="mb-0">작업 수정</h1>
 </div>
+<%- include('../partials/project_live', { project, liveEditing: 'task' }) %>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="card mb-7">
@@ -59,6 +60,7 @@
               <span class="form-text" id="deadline-help">한국 시간 기준</span>
             </div>
           </div>
+          <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: task.assignee_id }) %></div>
           <div class="form-field mb-7">
             <label for="memo">작업 메모 <span id="memo-required" hidden>(필수)</span></label>
             <textarea class="form-control border-inverse border-opacity-50"

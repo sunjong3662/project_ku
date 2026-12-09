@@ -1,0 +1,6 @@
+<nav class="ku-project-tabs" aria-label="프로젝트 메뉴">
+  <% for (const [key, path, label] of [['overview', '', '개요'], ['tasks', '/tasks', '작업'], ['scrum', '/scrum', '스크럼'], ['members', '/members', '구성원']]) { %>
+    <a href="/project/<%= project._id %><%= path %>" class="<%= tab === key ? 'active' : '' %>" <%- tab === key ? 'aria-current="page"' : '' %>><%= label %></a>
+  <% } %>
+</nav>
+<%- include('project_live', { project }) %>

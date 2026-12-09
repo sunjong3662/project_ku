@@ -11,6 +11,7 @@ import { projectRouter } from "../dist/routers/project_router.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
+import Scrum from "../dist/models/scrum_model.js";
 
 const userA = "507f1f77bcf86cd799439011";
 const userB = "507f1f77bcf86cd799439012";
@@ -19,10 +20,12 @@ const methods = ["find", "findOne", "create", "findOneAndUpdate", "findOneAndDel
 const originalMethods = Object.fromEntries(methods.map((method) => [method, Project[method]]));
 const originalFindTasks = Task.find;
 const originalDeleteTasks = Task.deleteMany;
+const originalFindScrums = Scrum.find;
 const defaultPlan = "Sketch home page";
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 let legacyReports;
 let activeSession;
+const originalDeleteScrums = Scrum.deleteMany;
 const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
@@ -36,9 +39,11 @@ function plannedTasks(id, week) {
 }
 
 function matching(filter) {
-  return [...records.values()].filter((record) =>
-    Object.entries(filter).every(([key, value]) => String(record[key]) === String(value)),
-  );
+  const matches = (record, query) => Object.entries(query).every(([key, value]) =>
+    key === "$or" ? value.some(part => matches(record, part))
+      : Array.isArray(record[key]) ? record[key].some(item => String(item) === String(value))
+      : String(record[key]) === String(value));
+  return [...records.values()].filter(record => matches(record, filter));
 }
 
 function assertTransaction(options) {
@@ -195,6 +200,8 @@ describe("Project CRUD", { concurrency: false }, () => {
 
     legacyReports = new Map();
     taskRows = new Map();
+    Scrum.deleteMany = async () => ({ deletedCount: 0 });
+    Scrum.find = () => ({ sort: () => ({ lean: async () => [] }) });
     Task.find = ({ project_id }) => ({
       select(fields) {
         const keys = ["_id", ...fields.split(" ")];
@@ -265,6 +272,8 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const method of methods) Project[method] = originalMethods[method];
     Task.find = originalFindTasks;
     Task.deleteMany = originalDeleteTasks;
+    Scrum.deleteMany = originalDeleteScrums;
+    Scrum.find = originalFindScrums;
     Project.db.transaction = originalTransaction;
     User.findById = originalFindUser;
     if (server) {
@@ -494,7 +503,9 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(missing.status, 200);
     assert.ok(missingHtml.includes("검색한 프로젝트가 없어요."));
     assert.ok(!missingHtml.includes("PRIVATE_OTHER_PROJECT"));
-    assert.ok(calls.filter((call) => call.method === "find").every((call) => String(call.filter.owner_id) === userA));
+    for (const call of calls.filter(call => call.method === "find")) {
+      assert.deepEqual(call.filter, { $or: [{ owner_id: userA }, { members: userA }] });
+    }
   });
 
   it("sorts by creation date or Korean title and ignores unknown sort options", async () => {
@@ -813,22 +824,31 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (const title of titles) assert.ok(html.includes(title));
     });
 
-    it("removes weekly report links and routes from old projects", async () => {
+    it("keeps legacy weekly reports separate from dated team scrum routes", async t => {
       const auth = await authenticated();
       const project = seed();
       project.scrum_week = 2;
       const projectUrl = `/project/${project._id}`;
       const reportUrl = projectUrl + "/scrum";
-      legacyReports.set("old", { project_id: project._id });
+      const oldReport = { project_id: project._id, week: 2, report: "Old form", plan: "Another week" };
+      legacyReports.set("old", oldReport);
+      t.mock.method(Scrum, "create", async () => {
+        assert.fail("The legacy weekly form must not create a dated team scrum");
+      });
 
       const overview = await request(projectUrl, { cookie: auth.cookie });
       assert.equal(overview.status, 200);
       const html = await overview.text();
-      assert.ok(!html.includes(reportUrl));
-      assert.ok(!html.includes("주간 스크럼"));
+      assert.ok(!html.includes("Old form"));
+      assert.ok(!html.includes("Another week"));
 
       const report = await request(reportUrl, { cookie: auth.cookie });
-      assert.equal(report.status, 404);
+      assert.equal(report.status, 200);
+      const reportHtml = await report.text();
+      assert.ok(reportHtml.includes('name="day"'));
+      assert.ok(reportHtml.includes('name="done"'));
+      assert.ok(!reportHtml.includes('name="report"'));
+      assert.ok(!reportHtml.includes('name="plan"'));
       const submit = await request(reportUrl, {
         method: "POST",
         cookie: auth.cookie,
@@ -840,9 +860,10 @@ describe("Project CRUD", { concurrency: false }, () => {
         },
       });
 
-      assert.equal(submit.status, 404);
+      assert.equal(submit.status, 400);
       assert.equal(project.scrum_week, 2);
       assert.equal(legacyReports.size, 1);
+      assert.deepEqual(legacyReports.get("old"), oldReport);
       assert.equal(taskRows.size, 0);
     });
 
@@ -961,9 +982,14 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(taskRows.size, 0);
     });
 
-    it("accepts a full year with 20 maximum-length task titles per week", async () => {
+    it("accepts full-year maximum task plans and ten maximum-size typed fields in one form", async () => {
       const auth = await authenticated();
-      const plans = { totalWeeks: "52" };
+      const fields = Array.from({ length: 10 }, (_, index) => ({
+        label: String(index) + "항".repeat(39), type: "string", value: "나".repeat(300),
+      }));
+      const plans = { totalWeeks: "52", title: "가".repeat(100), description: "다".repeat(2000),
+        custom_fields_present: "1", custom_label: fields.map(field => field.label),
+        custom_type: fields.map(field => field.type), custom_value: fields.map(field => field.value) };
       for (let week = 1; week <= 52; week++) {
         plans["weekPlan" + week] = Array.from({ length: 20 }, (_, index) =>
           (week + "-" + index).padEnd(100, "가"),
@@ -973,6 +999,8 @@ describe("Project CRUD", { concurrency: false }, () => {
 
       const { id } = await create(auth, plans);
       assert.equal(records.get(id).total_weeks, 52);
+      assert.deepEqual(records.get(id).custom_fields, fields);
+      assert.equal(records.get(id).description.length, 2000);
       assert.equal(taskRows.size, 1040);
       const firstDeadline = plannedTasks(id, 1)[0].deadline.getTime();
       for (let week = 1; week <= 52; week++) {

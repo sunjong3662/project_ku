@@ -1,0 +1,8 @@
+<%- include('../partials/header', { activePage: 'projects' }) %>
+<section class="ku-panel ku-invite-card">
+  <p class="fg-secondary mb-5">프로젝트 초대</p><h1 class="ku-break"><%= project.title %></h1>
+  <p><strong><%= currentUser.name %></strong>님, 이 프로젝트에 참여할까요?</p>
+  <p class="fg-secondary">참여하면 프로젝트의 작업·메모·사진·스크럼을 함께 보고 관리할 수 있습니다. 참여 가능한 인원은 최대 50명입니다.</p>
+  <form method="post" action="/invite/<%= token %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><div class="d-flex gap-5 flex-wrap"><button class="btn-solid theme-primary" type="submit">프로젝트 참여하기</button><a class="btn-outline theme-secondary" href="/projects">돌아가기</a></div></form>
+</section>
+<%- include('../partials/footer') %>

@@ -12,21 +12,28 @@ import {
   parseWeekPlan,
   weekDeadline,
 } from "../module/project_weeks.js";
-
+import Scrum from "../models/scrum_model.js";
+import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
+import { notifyProject } from "../module/project_events.js";
+import { projectFieldInputs, projectFieldLimits, projectFieldTypes, readProjectFields } from "../module/project_fields.js";
+import type { ProjectField } from "../module/project_fields.js";
 import {
   getCommits, getRepositories, GitHubApiError, isGitHubRepository,
 } from "../module/github_module.js";
 
-function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
+function readProjectForm(body: Record<string, unknown>, currentRepo = "", currentFields: readonly ProjectField[] = []) {
   const input = body.git_repo;
   const url = body.git_repo_url;
+  const custom = readProjectFields(body, currentFields);
   const values = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     description: typeof body.description === "string" ? body.description.trim() : "",
     git_repo: typeof input === "string" ? input.trim() : currentRepo,
     git_repo_url: typeof url === "string" ? url.trim() : "",
+    custom_fields: custom.values,
   };
   const errors: Record<string, string> = {};
+  if (custom.error) errors.custom_fields = custom.error;
   if (typeof body.title !== "string" || !values.title || values.title.length > 100) {
     errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
@@ -49,7 +56,7 @@ function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
     ? manualRepo : values.git_repo;
   return {
     values, errors,
-    fields: { title: values.title, description: values.description, git_repo: repo },
+    fields: { title: values.title, description: values.description, git_repo: repo, custom_fields: custom.fields },
   };
 }
 
@@ -72,6 +79,12 @@ function ownerFilter(req: Request) {
 async function findOwnedProject(req: Request) {
   const filter = ownerFilter(req);
   return filter ? Project.findOne(filter).lean() : null;
+}
+
+async function findAccessibleProject(req: Request) {
+  const id = req.params.id;
+  return typeof id === "string" && mongoose.isObjectIdOrHexString(id)
+    ? Project.findOne(projectAccessFilter(req.session.userId!, id)).lean() : null;
 }
 
 type ProjectRecord = NonNullable<Awaited<ReturnType<typeof findOwnedProject>>>;
@@ -98,11 +111,12 @@ async function renderForm(
     mode: project ? "edit" : "create",
     project, values, errors, error, repos, repoNotice,
     maxProjectWeeks,
+    fieldTypes: projectFieldTypes, fieldLimits: projectFieldLimits,
   });
 }
 
 export async function getProjects(req: Request, res: Response) {
-  const projects = await Project.find({ owner_id: req.session.userId! })
+  const projects = await Project.find(projectAccessFilter(req.session.userId!))
     .sort({ created_at: -1 }).lean();
   const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const sort = req.query.sort === "oldest" || req.query.sort === "title"
@@ -126,7 +140,7 @@ export async function getProjects(req: Request, res: Response) {
       .map(p => ({ ...p, git_repo: projectRepository(p) })),
     search, sort, page, totalPages, pageUrl,
     totalCount: projects.length, resultCount: filtered.length,
-    notice: req.query.deleted === "1" ? "프로젝트를 삭제했습니다." : "",
+    notice: req.query.deleted === "1" ? "프로젝트를 삭제했습니다." : req.query.left === "1" ? "프로젝트에서 나왔습니다." : "",
   });
 }
 
@@ -136,6 +150,7 @@ export function newProject(req: Request, res: Response) {
     description: "",
     git_repo: "",
     git_repo_url: "",
+    custom_fields: [],
     totalWeeks: "1",
     weekPlans: [[]],
   });
@@ -220,13 +235,16 @@ export async function createProject(req: Request, res: Response) {
 }
 
 export async function getProject(req: Request, res: Response) {
-  const project = await findOwnedProject(req);
+  const project = await findAccessibleProject(req);
   if (!project) return projectNotFound(res);
 
   const tasks = await Task.find({ project_id: project._id })
-    .select("title deadline is_done complete_date completion_deadline scrum_week")
+    .select("title deadline is_done complete_date completion_deadline scrum_week assignee_id")
     .sort({ deadline: 1 })
     .lean();
+  const people = await projectPeople(project, res.locals.currentUser);
+  const assignedTasks = tasks.map(task => ({ ...task,
+    assigneeName: people.find(person => person.id === String(task.assignee_id))?.name || "미지정" }));
 
   const createdAt = project.created_at ?? project._id.getTimestamp();
   const week = currentProjectWeek(createdAt, new Date());
@@ -234,14 +252,14 @@ export async function getProject(req: Request, res: Response) {
   function tasksForWeek(weekNumber: number) {
     const start = weekDeadline(createdAt, weekNumber - 1);
     const end = weekDeadline(createdAt, weekNumber);
-    return tasks.filter(task => {
+    return assignedTasks.filter(task => {
       if (task.scrum_week != null) return task.scrum_week === weekNumber;
       return task.deadline >= start && task.deadline < end;
     });
   }
 
   const notice = req.query.created === "1" ? "프로젝트를 만들었습니다."
-    : req.query.updated === "1" ? "프로젝트를 수정했습니다." : "";
+    : req.query.updated === "1" ? "프로젝트를 수정했습니다." : req.query.joined === "1" ? "프로젝트에 참여했습니다." : "";
 
   return res.render("projects/show", {
     title: project.title,
@@ -254,7 +272,8 @@ export async function getProject(req: Request, res: Response) {
     taskCompletion,
     totalCount: tasks.length,
     completedCount: tasks.filter(task => task.is_done).length,
-    notice,
+    tasks: assignedTasks,
+    people, isOwner: isProjectOwner(project, req.session.userId), notice,
   });
 
 }
@@ -263,7 +282,7 @@ export async function editProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
   return renderForm(req, res, project, {
-    ...project, git_repo: projectRepository(project), git_repo_url: "",
+    ...project, git_repo: projectRepository(project), git_repo_url: "", custom_fields: projectFieldInputs(project.custom_fields || []),
   });
 }
 
@@ -271,14 +290,18 @@ export async function updateProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
 
-  const { values, errors, fields } = readProjectForm(req.body ?? {}, projectRepository(project));
+  const { values, errors, fields } = readProjectForm(req.body ?? {}, projectRepository(project), project.custom_fields || []);
   if (Object.keys(errors).length) return renderForm(req, res, project, values, errors);
+  const changes: Partial<typeof fields> = { ...fields };
+  if (!["custom_fields", "custom_fields_present", "custom_label", "custom_type", "custom_value"]
+    .some(key => Object.hasOwn(req.body ?? {}, key))) delete changes.custom_fields;
   const updated = await Project.findOneAndUpdate(
     { _id: project._id, owner_id: req.session.userId! },
-    { $set: fields, $unset: { git_repo_url: 1 } },
+    { $set: changes, $unset: { git_repo_url: 1 } },
     { runValidators: true },
   );
   if (!updated) return projectNotFound(res);
+  notifyProject(project._id);
   return res.redirect(303, `/project/${project._id}?updated=1`);
 }
 
@@ -291,16 +314,18 @@ export async function deleteProject(req: Request, res: Response) {
     if (!project) return false;
     const related = { project_id: project._id };
     await Task.deleteMany(related, { session });
+    await Scrum.deleteMany(related, { session });
     // 이전 버전에서 저장한 보고 기록도 이 프로젝트를 삭제할 때 함께 정리한다.
     await Project.db.collection("scrumweeks").deleteMany(related, { session });
     return true;
   });
   if (!removed) return projectNotFound(res);
+  notifyProject(req.params.id);
   return res.redirect(303, "/projects?deleted=1");
 }
 
 export async function getProjectCommits(req: Request, res: Response) {
-  const project = await findOwnedProject(req);
+  const project = await findAccessibleProject(req);
   if (!project) return res.sendStatus(404);
   const branch = req.query.branch;
   if (typeof branch !== "string" || !branch.trim() || branch.length > 255) {

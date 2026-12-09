@@ -1,18 +1,27 @@
-<div id="commit-options" data-branch="<%= branch %>">
+<div id="commit-options" data-branch="<%= branch %>" data-range="<%= commitRange %>">
   <% if (branch) { %>
-    <% const available = commits.filter(commit =>
-      !task.commits?.some(saved => saved.startsWith(commit.sha + ': '))); %>
-    <% if (available.length) { %>
-      <p class="form-text mb-1" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
+    <% if (commitRange === 'task') { %>
+      <p class="form-text mb-3">
+        작업 시작 <%= commitStart.toLocaleString('ko-KR', {
+          timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short',
+        }) %> (한국 시간)
+      </p>
+    <% } %>
+
+    <% if (commitOptions.length) { %>
+      <% const initialCount = 5; %>
+      <p class="form-text mb-3" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
       <ul id="commits" class="list-group" aria-labelledby="commit-help">
-        <% available.forEach(commit => { %>
-          <li class="font-monospace list-group-item">
-            <input class="check me-1" type="checkbox" name="commits"
-              id="commit-<%= commit.sha %>" value="<%= commit.sha %>">
-            <label class="text-break" for="commit-<%= commit.sha %>"><%= commit.sha.slice(0, 7) %>: <%= commit.commit.message %></label>
-          </li>
-        <% }) %>
+        <%- include('task_commit_rows', { rows: commitOptions.slice(0, initialCount) }) %>
       </ul>
+      <% if (commitOptions.length > initialCount) { %>
+        <details class="mt-3" data-more-commits>
+          <summary class="btn-outline theme-secondary btn-sm">더보기</summary>
+          <ul class="list-group mt-3" aria-labelledby="commit-help">
+            <%- include('task_commit_rows', { rows: commitOptions.slice(initialCount) }) %>
+          </ul>
+        </details>
+      <% } %>
     <% } else if (!githubError) { %>
       <p class="form-text mb-0">이 브랜치에서 추가할 커밋이 없습니다.</p>
     <% } %>

@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { Readable, Writable } from "node:stream";
-import { parseTaskPhoto, readUploadedPhoto, sendTaskPhoto }
-  from "../dist/middlewares/upload_middleware.js";
+import {
+  parseTaskUploads, readUploadedAttachment, readUploadedPhoto, sendTaskPhoto,
+} from "../dist/middlewares/upload_middleware.js";
 
 function response(method = "GET") {
   const chunks = [];
@@ -24,34 +25,78 @@ function response(method = "GET") {
 const icon = await readFile(new URL("../public/images/project-ku-icon.png",
   import.meta.url));
 
-describe("Task photos", () => {
-  it("bounds uploaded photos and keeps an accepted upload in memory", async () => {
-    async function upload(bytes) {
+async function upload(data) {
+  const encoded = new Response(data);
+  const body = Buffer.from(await encoded.arrayBuffer());
+  const req = Readable.from([body]);
+  req.headers = {
+    "content-length": String(body.length),
+    "content-type": encoded.headers.get("content-type"),
+  };
+
+  await new Promise((resolve, reject) =>
+    parseTaskUploads(req, {}, err => err ? reject(err) : resolve()));
+
+  return req.files;
+}
+
+describe("Task uploads", () => {
+  it("receives one screenshot and one attachment with its original name", async () => {
+    const data = new FormData();
+    data.set("photo", new Blob([icon]), "photo.png");
+    data.set("attachment", new Blob(["작업 결과"]), "작업 결과.txt");
+    const files = await upload(data);
+    assert.deepEqual(files.photo[0].buffer, icon);
+    assert.equal(files.photo[0].path, undefined);
+    assert.deepEqual(readUploadedAttachment(files.attachment[0]), {
+      filename: "작업 결과.txt",
+      data: Buffer.from("작업 결과"),
+    });
+
+  });
+
+  it("limits each file to 5 MiB and each field to one file", async () => {
+    const maxSize = 5 * 1024 * 1024;
+    const both = new FormData();
+    const full = new Blob([Buffer.alloc(maxSize)]);
+    both.set("photo", full, "full.png");
+    both.set("attachment", full, "full.bin");
+    const files = await upload(both);
+    assert.equal(files.photo[0].size, maxSize);
+    assert.equal(files.attachment[0].size, maxSize);
+
+    for (const field of ["photo", "attachment"]) {
       const data = new FormData();
-      data.set("photo", new Blob([bytes], { type: "image/png" }), "photo.png");
-      const encoded = new Response(data);
-      const body = Buffer.from(await encoded.arrayBuffer());
-      const req = Readable.from([body]);
-      req.headers = {
-        "content-length": String(body.length),
-        "content-type": encoded.headers.get("content-type"),
-      };
-      await new Promise((resolve, reject) =>
-        parseTaskPhoto(req, {}, err => err ? reject(err) : resolve()));
-      return req.file;
+      data.set(field, new Blob([Buffer.alloc(maxSize + 1)]), "large");
+      await assert.rejects(upload(data), { status: 413 });
+      data.set(field, new Blob([icon]), "first");
+      data.append(field, new Blob([icon]), "second");
+      await assert.rejects(upload(data), { status: 400 });
     }
-    const file = await upload(icon);
-    assert.deepEqual(file.buffer, icon);
-    assert.equal(file.path, undefined);
-    await assert.rejects(upload(Buffer.alloc(5 * 1024 * 1024 + 1)),
-      { status: 413 });
+
+    const unexpected = new FormData();
+    unexpected.set("extra", new Blob([icon]), "extra");
+    await assert.rejects(upload(unexpected), { status: 400 });
+  });
+
+  it("keeps only the attachment basename and rejects empty attachments", () => {
+    const file = {
+      originalname: "C:\\docs\\결과.txt",
+      buffer: Buffer.from("done"),
+    };
+
+    assert.equal(readUploadedAttachment(file).filename, "결과.txt");
+    assert.throws(() => readUploadedAttachment({ ...file, buffer: Buffer.alloc(0) }),
+      { status: 400 });
+    assert.throws(() => readUploadedAttachment({ ...file, originalname: "a\rb" }),
+      { status: 400 });
   });
 
   it("reports incomplete multipart forms as invalid input", async () => {
     const req = Readable.from([Buffer.from("photo")]);
     req.headers = { "content-length": "5", "content-type": "multipart/form-data" };
     await assert.rejects(new Promise((resolve, reject) =>
-      parseTaskPhoto(req, {}, err => err ? reject(err) : resolve())),
+      parseTaskUploads(req, {}, err => err ? reject(err) : resolve())),
     { status: 400 });
   });
 

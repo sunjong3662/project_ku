@@ -1,0 +1,17 @@
+  <section aria-labelledby="scrumRecordsTitle">
+    <h2 class="ku-section-title" id="scrumRecordsTitle">이번 주 기록 <span class="fg-secondary"><%= rows.length %></span></h2>
+    <% if (!rows.length) { %><div class="ku-panel ku-scrum-empty"><p class="fg-secondary mb-0">아직 이 주에 작성한 스크럼이 없습니다. 첫 기록을 남겨보세요.</p></div><% } %>
+    <div class="ku-scrum-records">
+      <% for (const record of rows) { %>
+        <article class="ku-panel ku-scrum-record">
+          <header><strong class="ku-break"><%= record.author_name %></strong><time datetime="<%= record.day %>"><%= record.day %></time></header>
+          <% for (const [field, label] of [['done', '한 일'], ['next', '다음 할 일'], ['blockers', '막힌 점']]) { %>
+            <% if (record[field]) { %><section><h3><%= label %></h3><p class="ku-break"><%= record[field] %></p></section><% } %>
+          <% } %>
+          <% if (String(record.author_id) === String(currentUser._id)) { %>
+            <footer><a class="ku-text-link" href="/project/<%= project._id %>/scrum/<%= record._id %>/edit">수정</a><details class="ku-inline-confirm"><summary>삭제</summary><form method="post" action="/project/<%= project._id %>/scrum/<%= record._id %>"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-outline theme-danger btn-sm" type="submit">삭제 확인</button></form></details></footer>
+          <% } %>
+        </article>
+      <% } %>
+    </div>
+  </section>

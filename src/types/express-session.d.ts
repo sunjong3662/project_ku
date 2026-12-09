@@ -6,6 +6,8 @@ declare module "express-session" {
         discordStateCreatedAt?: number;
         userId?: string;
         csrfToken?: string;
+        pendingInvite?: string;
+        projectInvite?: { projectId: string; token: string };
 
         githubOAuth?: {
             userId: string;

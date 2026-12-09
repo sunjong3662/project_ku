@@ -1,0 +1,61 @@
+<%
+  const selectedRepo = values.git_repo;
+  const hasSelectedRepo = repos.some(repo => repo.full_name === selectedRepo);
+  const repoError = errors.git_repo;
+  const describedBy = [
+    repoNotice && 'repoNotice',
+    repoError && 'repoSelectionError',
+  ].filter(Boolean).join(' ');
+
+%>
+<div class="mb-5">
+  <label id="repositoryLabel" for="git_repo" class="form-label">
+    GitHub 저장소
+  </label>
+  <div class="position-relative">
+    <select id="git_repo" name="git_repo"
+      class="form-control <%= fieldClass(repoError) %>"
+      aria-invalid="<%= !!repoError %>"
+      <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %>>
+      <option value="">연결 안 함</option>
+      <% if (selectedRepo && !hasSelectedRepo) { %>
+        <option value="<%= selectedRepo %>" selected><%= selectedRepo %></option>
+      <% } %>
+      <% repos.forEach(repo => { %>
+        <option value="<%= repo.full_name %>"
+          <%= selectedRepo === repo.full_name ? 'selected' : '' %>>
+          <%= repo.full_name %>
+        </option>
+      <% }) %>
+    </select>
+    <template id="repositoryCombobox">
+      <button type="button" id="git_repo" role="combobox"
+        class="form-control combobox-toggle <%= fieldClass(repoError) %>"
+        data-bs-toggle="combobox" data-bs-name="git_repo" data-bs-search="true"
+        aria-expanded="false" aria-labelledby="repositoryLabel repositoryValue"
+        aria-invalid="<%= !!repoError %>"
+        <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %>>
+        <span class="combobox-value" id="repositoryValue"></span>
+        <span class="combobox-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="menu w-100 p-3" aria-labelledby="repositoryLabel">
+        <div class="combobox-search top-0 p-3 mb-3">
+          <input class="form-control combobox-search-input border-inverse border-opacity-50"
+            type="search"
+            aria-label="저장소 검색" placeholder="저장소 검색" autocomplete="off">
+        </div>
+        <div class="combobox-no-results d-none" role="status">
+          일치하는 저장소가 없습니다.
+        </div>
+      </div>
+    </template>
+  </div>
+  <% if (repoNotice) { %>
+    <p class="form-text mt-3 mb-0" id="repoNotice"><%= repoNotice %></p>
+  <% } %>
+  <% if (repoError) { %>
+    <p class="invalid-feedback d-block mt-3 mb-0" id="repoSelectionError">
+      <%= repoError %>
+    </p>
+  <% } %>
+</div>

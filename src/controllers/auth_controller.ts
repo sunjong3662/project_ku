@@ -186,10 +186,12 @@ export const discordCallback = async (req: Request, res: Response) => {
         }
 
         // 로그인 전의 세션 ID를 로그인 후에도 계속 사용하지 않습니다.
+        const pendingInvite = req.session.pendingInvite;
         await regenerateSession(req);
         req.session.userId = user._id.toString();
         await saveSession(req);
-        res.redirect("/projects");
+        res.redirect(typeof pendingInvite === "string" && /^[A-Za-z0-9_-]{32}$/.test(pendingInvite)
+            ? `/invite/${pendingInvite}` : "/projects");
     } catch {
         sendAuthError(req, res, 500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
     }

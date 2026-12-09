@@ -1,26 +1,55 @@
+<% const listEmptyMessage = typeof emptyMessage === 'string' ? emptyMessage : '아직 등록된 작업이 없습니다.'; %>
+<% const completionForTask = typeof taskCompletion === 'function' ? taskCompletion : task => task.is_done && task.complete_date ? { late: new Date(task.complete_date) > new Date(task.completion_deadline || task.deadline) } : null; %>
 <% if (!tasks.length) { %>
-    <div class="ku-task-empty">
-        <svg class="ku-empty-icon" aria-hidden="true"><use href="#ku-list" /></svg>
-        <p class="mb-0 fg-secondary">아직 등록된 작업이 없습니다.</p>
-    </div>
+  <div class="ku-task-empty">
+    <svg class="ku-empty-icon" aria-hidden="true"><use href="#ku-list" /></svg>
+    <p class="mb-0 fg-secondary"><%= listEmptyMessage %></p>
+  </div>
 <% } else { %>
-    <ul class="list-group list-group-flush ku-task-list">
-        <% const now = new Date(); %>
-        <% tasks.forEach(task => { %>
-            <% const overdue = !task.is_done && new Date(task.deadline) < now; %>
-            <% const date = task.is_done ? task.complete_date : task.deadline; %>
-            <li class="list-group-item">
-                <a class="ku-task-row" href="/task/<%= task._id %>">
-                    <span class="ku-task-state <%= task.is_done ? 'is-done' : '' %>" aria-hidden="true"><%= task.is_done ? '✓' : '' %></span>
-                    <div class="ku-task-copy">
-                        <span class="ku-task-title <%= task.is_done ? 'is-done' : '' %>"><%= task.title %></span>
-                        <% if (date) { %>
-                            <span class="ku-task-date <%= overdue ? 'fg-danger' : 'fg-secondary' %>"><%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %> <%= task.is_done ? '완료' : '까지' %></span>
-                        <% } %>
-                    </div>
-                    <span class="badge <%= task.is_done ? 'theme-success' : overdue ? 'theme-danger' : 'theme-secondary' %>"><%= task.is_done ? '완료' : overdue ? '기한 지남' : '미완료' %></span>
-                </a>
-            </li>
-        <% }) %>
-    </ul>
+  <ul class="list-group list-group-flush ku-task-list">
+    <% const now = new Date(); %>
+    <% tasks.forEach(task => { %>
+      <%
+        const overdue = !task.is_done && new Date(task.deadline) < now;
+        const date = task.is_done ? task.complete_date : task.deadline;
+        const statusId = 'status-' + task._id;
+        const dateId = 'date-' + task._id;
+        let theme = overdue ? 'danger' : 'secondary';
+        let status = overdue ? '기한 지남' : '미완료';
+        if (task.is_done) {
+          const late = completionForTask(task)?.late;
+          theme = late ? 'warning' : 'success';
+          status = late ? '마감 후 완료' : '완료';
+        }
+      %>
+      <li class="list-group-item">
+        <div class="ku-task-row position-relative">
+          <span class="ku-task-state <%= task.is_done ? 'is-done' : '' %>"
+            aria-hidden="true"><%= task.is_done ? '✓' : '' %></span>
+          <div class="ku-task-copy">
+            <span class="ku-task-title">
+              <a class="stretched-link d-block w-fit rounded-2 text-decoration-none
+                <%= task.is_done ? 'fg-secondary' : 'fg-body' %>"
+                href="/task/<%= task._id %>"
+                aria-describedby="<%= date ? statusId + ' ' + dateId : statusId %>">
+                <%= task.title %>
+              </a>
+            </span>
+            <% if (task.assigneeName) { %><span class="ku-task-date fg-secondary">담당 <%= task.assigneeName %></span><% } %>
+            <% if (date) { %>
+              <span id="<%= dateId %>"
+                class="ku-task-date <%= overdue ? 'fg-danger' : 'fg-secondary' %>">
+                <%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
+                <%= task.is_done ? '완료' : '까지' %>
+              </span>
+            <% } %>
+          </div>
+          <span id="<%= statusId %>"
+            class="badge badge-subtle theme-<%= theme %> fg-emphasis-<%= theme %>">
+            <%= status %>
+          </span>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
 <% } %>

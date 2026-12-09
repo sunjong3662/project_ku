@@ -23,6 +23,12 @@ coverage/
 # 로컬 인계 자료
 /.handoff/
 
+# 로고 원본과 보고서 참고 자료
+/project-ku_logo.png
+/project-ku_투명_logo.png
+/프로젝트 결과보고서 양식.pptx
+~$*
+
 # 로컬 도구 설정과 작업 지침
 .codex/
 .agents/
@@ -38,6 +44,7 @@ CLAUDE.md
 GEMINI.md
 .cursorrules
 .windsurfrules
+skills-lock.json
 
 # 운영체제 생성 파일
 .DS_Store

@@ -6,6 +6,7 @@ import express from "express";
 import session from "express-session";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
+import { projectRouter } from "../dist/routers/project_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
 import {
@@ -180,6 +181,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
       }),
     );
     app.use(authRouter);
+    app.use(projectRouter);
     server = await new Promise((resolve, reject) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
       listener.once("error", reject);
@@ -481,6 +483,31 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.deepEqual(sessions[otherLogin.sessionId], beforeLogout[otherLogin.sessionId]);
     assert.equal(Object.keys(sessions).length, 1);
   });
+  it("returns to a pending project invite after Discord rotates the session", async () => {
+    const token = "a".repeat(32);
+    const invitation = await request(`/invite/${token}`);
+    assert.equal(invitation.headers.get("location"), "/login");
+    const cookie = cookieFrom(invitation);
+    assert.ok(cookie);
+    const start = await request("/auth/discord", { cookie });
+    const state = new URL(start.headers.get("location")).searchParams.get("state");
+    const response = await completeLogin({ cookie, state });
+    assert.equal(response.headers.get("location"), `/invite/${token}`);
+    const sessions = await allSessions();
+    assert.equal(Object.keys(sessions).length, 1);
+    const saved = Object.values(sessions)[0];
+    assert.equal(saved.userId, databaseUserId);
+    assert.equal(saved.pendingInvite, undefined);
+    assert.equal(saved.discordState, undefined);
+  });
+
+  it("does not redirect to an arbitrary pending-invite destination", async () => {
+    const flow = await beginLogin();
+    await replaceSession(flow.sessionId, { ...flow.sessionData, pendingInvite: "https://example.invalid" });
+    const response = await completeLogin(flow);
+    assert.equal(response.headers.get("location"), "/projects");
+  });
+
   it("requires an authenticated, CSRF-protected GitHub link and unlink", async () => {
     for (const path of ["/auth/github", "/logout-github"]) {
       const anonymous = await request(path, { method: "POST" });

@@ -1,129 +1,70 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
-<div class="d-flex align-items-center justify-content-between gap-5 flex-wrap mt-7 mb-5">
-  <h1 class="mb-0 ku-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
+<nav aria-label="현재 위치">
+  <ol class="breadcrumb ku-breadcrumb">
+    <li class="breadcrumb-item">
+      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+        href="/projects">내 프로젝트들</a>
+    </li>
+    <li class="breadcrumb-divider" aria-hidden="true"></li>
+    <li class="breadcrumb-item">
+      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+        href="/project/<%= task.project_id %>">프로젝트 상세</a>
+    </li>
+    <li class="breadcrumb-divider" aria-hidden="true"></li>
+    <li class="breadcrumb-item">
+      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+        href="/project/<%= task.project_id %>/tasks">전체 작업</a>
+    </li>
+    <li class="breadcrumb-divider" aria-hidden="true"></li>
+    <li class="breadcrumb-item" aria-current="page">
+      <span class="breadcrumb-link active px-3 sm:px-4">작업 상세</span>
+    </li>
+  </ol>
+</nav>
+<div class="ku-page-heading">
+  <h1 data-live-task-title class="mb-0 ku-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
     <%= task.title %>
   </h1>
-  <a class="btn-solid theme-primary" href="/project/<%= task.project_id %>/">프로젝트</a>
+  <a class="btn-outline theme-secondary" href="/project/<%= task.project_id %>/">프로젝트</a>
 </div>
-<ol class="breadcrumb mb-7">
-<li class="breadcrumb-item"><a class="breadcrumb-link" href="/projects">내 프로젝트들</a></li>
-<li class="breadcrumb-divider" aria-hidden="true"></li>
-<li class="breadcrumb-item"><a class="breadcrumb-link" href="/project/<%= task.project_id %>">프로젝트 상세</a></li>
-<li class="breadcrumb-divider" aria-hidden="true"></li>
-<li class="breadcrumb-item"><a class="breadcrumb-link" href="/project/<%= task.project_id %>/tasks">작업 목록</a></li>
-<li class="breadcrumb-divider" aria-hidden="true"></li>
-<li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">작업 상세</span></li>
-</ol>
 <% if (notice) { %>
   <div class="alert theme-success" role="status">
     <%= notice %>
   </div>
 <% } %>
-<div class="row">
+<%- include('../partials/project_live', { project }) %>
+<div data-live-region="taskDetails"><%- include('../partials/task_details', { task, assigneeName }) %></div>
+<div class="row" data-live-task-actions>
   <div class="xl:col-8 lg:col-10">
-    <div class="card mb-7">
-      <div class="card-header">기본 정보</div>
-      <div class="card-body">
-        <div class="table-responsive">
-          <table class="table mb-0 ku-project-info">
-            <tbody>
-              <tr>
-                <th scope="row">진행 여부</th>
-                <td>
-                  <%= (task.is_done) ? "완료" : "미완료" %>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">마감 기한</th>
-                <% const passed = new Date(task.deadline) - new Date() %>
-                <td class="<%= (passed < 0 && !task.is_done) ? 'fw-bold fg-danger' : '' %>">
-                  <%= new Date(task.deadline)
-                    .toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
-                  <% if (!task.is_done) { %>
-                    (
-                      <%= Math.ceil(Math.abs(passed) / 86400000) %>일
-                      <%= (passed < 0 ) ? "초과" : "남음" %>
-                    )
-                  <% } %>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-    <% const hasPhoto = task.photo?.contentType || (task.photo_url && task.photo_url !== "/uploads/undefined"); %>
-    <% if (task.is_done || task.memo || hasPhoto) { %>
-      <div class="card mb-7">
-        <div class="card-header">작업 기록</div>
-        <div class="card-body">
-          <div class="table-responsive">
-            <table class="table mb-0 ku-project-info">
-              <tbody>
-                <% if (hasPhoto) { %>
-                  <tr>
-                    <th scope="row">작업 사진</th>
-                    <td><img src="/task/<%= task._id %>/photo"
-                      class="img-fluid" alt="첨부한 작업 사진"></td>
-                  </tr>
-                <% } %>
-                <% if (task.is_done && task.complete_date) { %>
-                  <tr>
-                    <th scope="row">완료 일시</th>
-                    <td><%= new Date(task.complete_date)
-                      .toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %></td>
-                  </tr>
-                <% } %>
-                <% if (task.memo) { %>
-                  <tr>
-                    <th scope="row">메모</th>
-                    <td><%= task.memo %></td>
-                  </tr>
-                <% } %>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    <% } %>
-    <% if (task.commits?.length) { %>
-      <div class="card mb-7">
-        <div class="card-header">커밋 정보</div>
-        <div class="card-body">
-          <div class="table-responsive">
-            <table class="table mb-0 ku-project-info">
-              <tbody>
-                <% task.commits.forEach(commit => { %>
-                  <tr>
-                    <td class="font-monospace">
-                      <%= commit %>
-                    </td>
-                  </tr>
-                <% }) %>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    <% } %>
-    <div class="d-flex gap-3 mb-7">
-      <a class="btn-solid theme-success"
+    <div class="d-flex gap-3 flex-wrap mb-7">
+      <a class="btn-solid theme-primary"
         href="/task/<%= task._id %>/edit">
-        작업 수정</a>
+        작업 완료 / 수정</a>
       <a class="btn-outline theme-secondary"
         href="/project/<%= task.project_id %>/tasks">
-        작업 목록으로</a>
+        전체 작업으로</a>
     </div>
-    <details class="card border-danger mb-7">
-      <summary class="card-header fg-danger">작업 삭제</summary>
-      <div class="card-body">
-        <p>이 작업이 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
-        <form action="/task/<%= task._id %>?_method=DELETE" method="post">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <button class="btn-solid theme-danger" type="submit">삭제 확인</button>
-        </form>
+    <% if (deleteRestriction) { %>
+      <p class="form-text mb-7"><%= deleteRestriction %></p>
+    <% } else { %>
+      <div class="accordion theme-danger mb-7">
+        <details class="accordion-item border-danger">
+          <summary class="accordion-header fg-danger py-3 px-5">
+            작업 삭제
+            <span class="accordion-icon lh-1 text-center" aria-hidden="true">
+              ▾
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <p>이 작업이 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
+            <form action="/task/<%= task._id %>?_method=DELETE" method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn-outline theme-danger" type="submit">삭제 확인</button>
+            </form>
+          </div>
+        </details>
       </div>
-    </details>
+    <% } %>
   </div>
 </div>
 <%- include('../partials/footer') %>

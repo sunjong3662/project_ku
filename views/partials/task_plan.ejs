@@ -1,0 +1,55 @@
+<%
+  const limit = 20;
+  const describedBy = error ? helpId + ' ' + errorId : helpId;
+  const border = error
+    ? 'is-invalid border-danger'
+    : 'border-inverse border-opacity-50';
+
+%>
+<div data-task-plan data-limit="<%= limit %>">
+  <label for="<%= fieldName %>" class="form-label">
+    <span data-week-number><%= week %></span>주차 작업 계획 (필수)
+  </label>
+  <div class="d-flex align-items-start gap-3">
+    <input type="text" class="form-control <%= border %>"
+      id="<%= fieldName %>" name="<%= fieldName %>" data-draft
+      maxlength="100" placeholder="작업 제목" value="<%= titles[0] ?? '' %>"
+      aria-invalid="<%= !!error %>" aria-describedby="<%= describedBy %>">
+    <button type="button" class="btn-outline theme-primary flex-shrink-0"
+      data-add hidden><span aria-hidden="true">+</span> 추가</button>
+  </div>
+  <p class="form-text mt-3 mb-0" id="<%= helpId %>">
+    작업을 1개 이상 <%= limit %>개 이하로 추가해주세요. 제목은 100자까지 입력할 수 있습니다.
+  </p>
+  <% if (error) { %>
+    <p class="invalid-feedback d-block mt-1 mb-0" id="<%= errorId %>">
+      <%= error %>
+    </p>
+  <% } %>
+
+  <details class="mt-3" data-extra-fields
+    <%= titles.length > 1 ? 'open' : '' %>>
+    <summary>작업 더 입력하기</summary>
+    <div class="d-grid gap-3 mt-3">
+      <% for (let i = 1; i < limit; i++) { %>
+        <label class="form-label mb-0">
+          작업 <%= i + 1 %>
+          <input class="form-control" type="text" name="<%= fieldName %>"
+            maxlength="100" value="<%= titles[i] ?? '' %>">
+        </label>
+      <% } %>
+    </div>
+  </details>
+
+  <ul class="list-group mt-3" aria-label="추가한 작업" data-titles hidden></ul>
+  <template>
+    <li class="list-group-item d-flex align-items-center gap-3">
+      <span class="text-break flex-grow-1" data-title></span>
+      <input type="hidden" name="<%= fieldName %>">
+      <button type="button"
+        class="btn-outline theme-secondary btn-sm flex-shrink-0"
+        data-remove>삭제</button>
+    </li>
+  </template>
+  <span class="visually-hidden" role="status" data-status></span>
+</div>

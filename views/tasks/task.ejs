@@ -13,7 +13,7 @@
     <li class="breadcrumb-divider" aria-hidden="true"></li>
     <li class="breadcrumb-item">
       <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
-        href="/project/<%= task.project_id %>/tasks">작업 목록</a>
+        href="/project/<%= task.project_id %>/tasks">전체 작업</a>
     </li>
     <li class="breadcrumb-divider" aria-hidden="true"></li>
     <li class="breadcrumb-item" aria-current="page">
@@ -122,28 +122,32 @@
     <div class="d-flex gap-3 flex-wrap mb-7">
       <a class="btn-solid theme-primary"
         href="/task/<%= task._id %>/edit">
-        작업 수정</a>
+        작업 완료 / 수정</a>
       <a class="btn-outline theme-secondary"
         href="/project/<%= task.project_id %>/tasks">
-        작업 목록으로</a>
+        전체 작업으로</a>
     </div>
-    <div class="accordion theme-danger mb-7">
-      <details class="accordion-item border-danger">
-        <summary class="accordion-header fg-danger py-3 px-5">
-          작업 삭제
-          <span class="accordion-icon lh-1 text-center" aria-hidden="true">
-            ▾
-          </span>
-        </summary>
-        <div class="accordion-body">
-          <p>이 작업이 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
-          <form action="/task/<%= task._id %>?_method=DELETE" method="post">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button class="btn-outline theme-danger" type="submit">삭제 확인</button>
-          </form>
-        </div>
-      </details>
-    </div>
+    <% if (deleteRestriction) { %>
+      <p class="form-text mb-7"><%= deleteRestriction %></p>
+    <% } else { %>
+      <div class="accordion theme-danger mb-7">
+        <details class="accordion-item border-danger">
+          <summary class="accordion-header fg-danger py-3 px-5">
+            작업 삭제
+            <span class="accordion-icon lh-1 text-center" aria-hidden="true">
+              ▾
+            </span>
+          </summary>
+          <div class="accordion-body">
+            <p>이 작업이 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
+            <form action="/task/<%= task._id %>?_method=DELETE" method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn-outline theme-danger" type="submit">삭제 확인</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    <% } %>
   </div>
 </div>
 <%- include('../partials/footer') %>

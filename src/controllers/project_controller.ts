@@ -1,7 +1,18 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
-import Project, { projectRepository, repositoryFromUrl } from "../models/project_model.js";
+import Project, {
+  maxProjectWeeks,
+  projectRepository,
+  repositoryFromUrl,
+} from "../models/project_model.js";
 import Task from "../models/task_model.js";
+import {
+  createWeeklyTasks,
+  currentProjectWeek,
+  parseWeekPlan,
+  weekDeadline,
+} from "../module/project_weeks.js";
+
 import {
   getCommits, getRepositories, GitHubApiError, isGitHubRepository,
 } from "../module/github_module.js";
@@ -20,17 +31,17 @@ function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
     errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
   if ((body.description !== undefined && typeof body.description !== "string")
-      || values.description.length > 2000) {
+    || values.description.length > 2000) {
     errors.description = "프로젝트 설명은 2000자 이하의 글로 입력해주세요.";
   }
   if ((input !== undefined && typeof input !== "string")
-      || (values.git_repo && !isGitHubRepository(values.git_repo))) {
+    || (values.git_repo && !isGitHubRepository(values.git_repo))) {
     errors.git_repo = "GitHub 저장소는 사용자/저장소 형식으로 선택해주세요.";
   }
 
   const manualRepo = repositoryFromUrl(values.git_repo_url);
   if ((url !== undefined && typeof url !== "string")
-      || values.git_repo_url.length > 300 || (values.git_repo_url && !manualRepo)) {
+    || values.git_repo_url.length > 300 || (values.git_repo_url && !manualRepo)) {
     errors.git_repo_url = "GitHub 저장소 주소는 https://github.com/사용자/저장소 형식으로 입력해주세요.";
   }
   // URL 필드만 보내는 기존 폼은 빈 값으로도 연결을 해제할 수 있다.
@@ -42,11 +53,14 @@ function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
   };
 }
 
-const projectNotFound = (res: Response) => res.status(404).render("error", {
-  title: "프로젝트를 찾을 수 없습니다",
-  statusCode: 404,
-  message: "프로젝트가 없거나 접근할 수 없습니다.",
-});
+function projectNotFound(res: Response) {
+  return res.status(404).render("error", {
+    title: "프로젝트를 찾을 수 없습니다",
+    statusCode: 404,
+    message: "프로젝트가 없거나 접근할 수 없습니다.",
+  });
+
+}
 
 function ownerFilter(req: Request) {
   const id = req.params.id;
@@ -64,7 +78,11 @@ type ProjectRecord = NonNullable<Awaited<ReturnType<typeof findOwnedProject>>>;
 
 async function renderForm(
   req: Request, res: Response, project: ProjectRecord | null,
-  values: ReturnType<typeof readProjectForm>["values"], errors: Record<string, string> = {},
+  values: ReturnType<typeof readProjectForm>["values"] & {
+    totalWeeks?: string;
+    weekPlans?: string[][];
+  },
+  errors: Record<string, string> = {},
 ) {
   let repos: Awaited<ReturnType<typeof getRepositories>> = [];
   let repoNotice = "";
@@ -79,6 +97,7 @@ async function renderForm(
     title: project ? "프로젝트 수정" : "새 프로젝트",
     mode: project ? "edit" : "create",
     project, values, errors, error, repos, repoNotice,
+    maxProjectWeeks,
   });
 }
 
@@ -112,14 +131,92 @@ export async function getProjects(req: Request, res: Response) {
 }
 
 export function newProject(req: Request, res: Response) {
-  return renderForm(req, res, null, { title: "", description: "", git_repo: "", git_repo_url: "" });
+  return renderForm(req, res, null, {
+    title: "",
+    description: "",
+    git_repo: "",
+    git_repo_url: "",
+    totalWeeks: "1",
+    weekPlans: [[]],
+  });
+
+}
+
+function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
+  const raw = body.totalWeeks;
+  const totalWeeks = typeof raw === "string" || typeof raw === "number"
+    ? String(raw) : "";
+
+  const count = Number(totalWeeks);
+  const validCount = /^\d+$/.test(totalWeeks) &&
+    count >= 1 && count <= maxProjectWeeks;
+
+  const errors: Record<string, string> = {};
+  const fields = Object.keys(body).filter(key => key.startsWith("weekPlan"));
+
+  // 기간이 잘못되어도 이미 입력한 유효한 주차의 제목은 다시 표시한다.
+  let visibleWeeks = validCount ? count : 1;
+  for (const field of fields) {
+    const week = Number(field.slice("weekPlan".length));
+    if (!Number.isInteger(week) || week < 1 || week > maxProjectWeeks ||
+      field !== `weekPlan${week}` || (validCount && week > count)) {
+      if (!preparing) errors.totalWeeks = "선택한 기간 안의 주차만 등록해주세요.";
+    } else if (!validCount) {
+      visibleWeeks = Math.max(visibleWeeks, week);
+    }
+  }
+
+  if (!validCount) {
+    errors.totalWeeks = `총 주차 수는 1~${maxProjectWeeks} 사이의 정수로 입력해주세요.`;
+  }
+
+  const weekPlans = Array.from({ length: visibleWeeks }, (_, index) => {
+    const week = index + 1;
+    const key = `weekPlan${week}`;
+    const plan = parseWeekPlan(body[key]);
+    if (!preparing && plan.error) errors[key] = `${week}주차: ${plan.error}`;
+    return plan.titles;
+  });
+
+  return { totalWeeks, weekPlans, errors };
 }
 
 export async function createProject(req: Request, res: Response) {
-  const { values, errors, fields } = readProjectForm(req.body ?? {});
-  if (Object.keys(errors).length) return renderForm(req, res, null, values, errors);
-  const project = await Project.create({ ...fields, owner_id: req.session.userId! });
-  return res.redirect(303, `/project/${project._id}?created=1`);
+  const body = req.body ?? {};
+  const { values, errors, fields } = readProjectForm(body);
+  const preparing = body.prepareWeeks === "1";
+  const schedule = readWeekPlans(body, preparing);
+  const formErrors = preparing
+    ? schedule.errors : { ...errors, ...schedule.errors };
+
+  if (preparing || Object.keys(formErrors).length) {
+    return renderForm(req, res, null, {
+      ...values,
+      totalWeeks: schedule.totalWeeks,
+      weekPlans: schedule.weekPlans,
+    }, formErrors);
+
+  }
+
+  const createdAt = new Date();
+  const plans = schedule.weekPlans;
+  const projectId = await Project.db.transaction(async session => {
+    const [project] = await Project.create([{
+      ...fields,
+      owner_id: req.session.userId!,
+      created_at: createdAt,
+      total_weeks: plans.length,
+    }], {
+      session,
+      ordered: true,
+    });
+
+    if (!project) throw new Error("Project creation failed");
+    await createWeeklyTasks(project._id, createdAt, plans, session);
+    return project._id;
+  });
+
+  return res.redirect(303, `/project/${projectId}?created=1`);
 }
 
 export async function getProject(req: Request, res: Response) {
@@ -127,13 +224,38 @@ export async function getProject(req: Request, res: Response) {
   if (!project) return projectNotFound(res);
 
   const tasks = await Task.find({ project_id: project._id })
-    .select("title deadline is_done complete_date").sort({ deadline: 1 }).lean();
+    .select("title deadline is_done complete_date scrum_week")
+    .sort({ deadline: 1 })
+    .lean();
+
+  const createdAt = project.created_at ?? project._id.getTimestamp();
+  const week = currentProjectWeek(createdAt, new Date());
+
+  function tasksForWeek(weekNumber: number) {
+    const start = weekDeadline(createdAt, weekNumber - 1);
+    const end = weekDeadline(createdAt, weekNumber);
+    return tasks.filter(task => {
+      if (task.scrum_week != null) return task.scrum_week === weekNumber;
+      return task.deadline >= start && task.deadline < end;
+    });
+  }
+
   const notice = req.query.created === "1" ? "프로젝트를 만들었습니다."
     : req.query.updated === "1" ? "프로젝트를 수정했습니다." : "";
+
   return res.render("projects/show", {
-    title: project.title, project: { ...project, git_repo: projectRepository(project) },
-    tasks, notice,
+    title: project.title,
+    project: {
+      ...project,
+      git_repo: projectRepository(project),
+    },
+    weekTasks: tasksForWeek(week),
+    nextWeekTasks: tasksForWeek(week + 1),
+    totalCount: tasks.length,
+    completedCount: tasks.filter(task => task.is_done).length,
+    notice,
   });
+
 }
 
 export async function editProject(req: Request, res: Response) {
@@ -166,7 +288,10 @@ export async function deleteProject(req: Request, res: Response) {
   const removed = await Project.db.transaction(async session => {
     const project = await Project.findOneAndDelete(filter, { session });
     if (!project) return false;
-    await Task.deleteMany({ project_id: project._id }, { session });
+    const related = { project_id: project._id };
+    await Task.deleteMany(related, { session });
+    // 이전 버전에서 저장한 보고 기록도 이 프로젝트를 삭제할 때 함께 정리한다.
+    await Project.db.collection("scrumweeks").deleteMany(related, { session });
     return true;
   });
   if (!removed) return projectNotFound(res);

@@ -7,6 +7,10 @@ const task = new Schema({
     index: true,
     required: true
   },
+  scrum_week: {
+    type: Number,
+    min: 1,
+  },
   title: {
     type: String,
     trim: true,

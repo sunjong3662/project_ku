@@ -40,7 +40,7 @@
               <% Object.entries(errors).forEach(([field, message]) => { %>
                 <li>
                   <a class="alert-link d-inline-block max-w-100 text-break rounded-2"
-                    href="#<%= fieldIds[field] %>"><%= message %></a>
+                    href="#<%= fieldIds[field] ?? field %>"><%= message %></a>
                 </li>
               <% }); %>
             </ul>
@@ -99,6 +99,9 @@
             <p class="invalid-feedback d-block mb-1" id="repositoryError"><%= errors.git_repo_url %></p>
           <% } %>
           <p class="form-text mb-5 md:mb-7" id="repositoryHelp">주소를 직접 입력하면 선택한 저장소 대신 그 주소를 사용합니다.</p>
+          <% if (mode === 'create') { %>
+            <%- include('../partials/project_week_plans', { fieldClass }) %>
+          <% } %>
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <button class="btn-solid theme-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
             <a class="btn-outline theme-secondary" href="<%= mode === 'edit' ? '/project/' + project._id : '/projects' %>">취소</a>
@@ -108,5 +111,8 @@
     </div>
   </div>
 </div>
+<% if (mode === 'create') { %>
+  <script type="module" src="/js/project_week_plans.js"></script>
+<% } %>
 <script type="module" src="/js/project-form.js"></script>
 <%- include('../partials/footer') %>

@@ -1,12 +1,15 @@
 import mongoose from "mongoose";
 import { isGitHubRepository } from "../module/github_module.js";
 
+export const maxProjectWeeks = 52;
+
 type ProjectData = {
   owner_id: mongoose.Types.ObjectId;
   title: string;
   description: string;
   git_repo?: string;
   git_repo_url?: string;
+  total_weeks?: number;
   created_at: Date;
   updated_at: Date;
 };
@@ -35,6 +38,12 @@ const projectSchema = new mongoose.Schema<ProjectData>({
     validate: (name: string) => name === "" || isGitHubRepository(name),
   },
   git_repo_url: String,
+  total_weeks: {
+    type: Number,
+    min: 1,
+    max: maxProjectWeeks,
+    validate: Number.isInteger,
+  },
 }, {
   timestamps: { createdAt: "created_at", updatedAt: "updated_at" },
 });

@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
 import mongoose from "mongoose";
+import {
+  parseProjectCreationForm,
+} from "../dist/middlewares/project_form_parser.js";
 import { projectRouter } from "../dist/routers/project_router.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
@@ -16,15 +19,60 @@ const methods = ["find", "findOne", "create", "findOneAndUpdate", "findOneAndDel
 const originalMethods = Object.fromEntries(methods.map((method) => [method, Project[method]]));
 const originalFindTasks = Task.find;
 const originalDeleteTasks = Task.deleteMany;
+const defaultPlan = "Sketch home page";
+const weekMs = 7 * 24 * 60 * 60 * 1000;
+let legacyReports;
+let activeSession;
 const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
 let server, baseUrl, store, records, calls, failingMethod;
 
+function plannedTasks(id, week) {
+  return [...taskRows.values()].filter(task =>
+    String(task.project_id) === id && task.scrum_week === week,
+  );
+
+}
+
 function matching(filter) {
   return [...records.values()].filter((record) =>
     Object.entries(filter).every(([key, value]) => String(record[key]) === String(value)),
   );
+}
+
+function assertTransaction(options) {
+  assert.ok(activeSession, "Expected an active transaction");
+  assert.equal(options.session, activeSession);
+}
+
+function installTaskMocks(t) {
+  t.mock.method(Task, "insertMany", async (rows, options) => {
+    assertTransaction(options);
+    recordCall("insertTasks", rows);
+    for (const values of rows) {
+      if (failingMethod === "secondWeekTask" && values.scrum_week === 2) {
+        throw new Error("Second week task insertion failed");
+      }
+
+      const task = new Task(values);
+      await task.validate();
+      taskRows.set(String(task._id), task.toObject());
+    }
+  });
+
+  const reports = Project.db.collection("scrumweeks");
+  t.mock.method(reports, "deleteMany", async (filter, options) => {
+    assert.ok(filter.project_id instanceof mongoose.Types.ObjectId);
+    assertTransaction(options);
+    recordCall("deleteLegacyReports", filter);
+    for (const [key, report] of legacyReports) {
+      if (report.project_id.equals(filter.project_id)) {
+        legacyReports.delete(key);
+      }
+    }
+  });
+
 }
 
 function recordCall(method, filter) {
@@ -50,7 +98,12 @@ async function request(path, { cookie, form, json, ...options } = {}) {
   const headers = { ...options.headers, ...(cookie ? { cookie } : {}) };
   let body;
   if (form !== undefined) {
-    body = new URLSearchParams(form);
+    body = new URLSearchParams();
+    for (const [field, value] of Object.entries(form)) {
+      const entries = Array.isArray(value) ? value : [value];
+      for (const entry of entries) body.append(field, entry);
+    }
+
     headers["content-type"] = "application/x-www-form-urlencoded";
   }
   if (json !== undefined) {
@@ -80,8 +133,17 @@ async function authenticated(userId = userA) {
 
 async function create(auth, values = {}) {
   const response = await request("/project", {
-    cookie: auth.cookie, method: "POST",
-    form: { _csrf: auth.csrf, title: "New project", description: "", git_repo_url: "", ...values },
+    cookie: auth.cookie,
+    method: "POST",
+    form: {
+      _csrf: auth.csrf,
+      title: "New project",
+      description: "",
+      git_repo_url: "",
+      totalWeeks: "1",
+      weekPlan1: defaultPlan,
+      ...values,
+    },
   });
   assert.equal(response.status, 303);
   const location = response.headers.get("location");
@@ -90,27 +152,32 @@ async function create(auth, values = {}) {
 }
 
 describe("Project CRUD", { concurrency: false }, () => {
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     records = new Map(); calls = []; failingMethod = undefined;
     User.findById = (id) => ({ select: () => ({ lean: async () =>
-      [userA, userB].includes(String(id))
-        ? { _id: new mongoose.Types.ObjectId(id), name: String(id) === userA ? "User A" : "User B", discord_id: "123456789012345678", avatar: null }
-        : null,
-    }) });
+          [userA, userB].includes(String(id))
+            ? { _id: new mongoose.Types.ObjectId(id), name: String(id) === userA ? "User A" : "User B", discord_id: "123456789012345678", avatar: null }
+            : null,
+      }) });
     Project.find = (filter) => ({ sort: (order) => ({ lean: async () => {
-      recordCall("find", filter);
-      return matching(filter).sort((left, right) => (left.created_at - right.created_at) * order.created_at);
-    } }) });
+          recordCall("find", filter);
+          return matching(filter).sort((left, right) => (left.created_at - right.created_at) * order.created_at);
+        } }) });
     Project.findOne = (filter) => ({ lean: async () => {
-      recordCall("findOne", filter);
-      return matching(filter)[0] ?? null;
-    } });
-    Project.create = async (values) => {
+        recordCall("findOne", filter);
+        return matching(filter)[0] ?? null;
+      } });
+    Project.create = async ([values], options) => {
+      assertTransaction(options);
       recordCall("create", values);
       await new Project(values).validate();
-      const record = { ...seed(String(values.owner_id), values.title), ...values };
+      const record = {
+        ...seed(String(values.owner_id), values.title, values.created_at),
+        ...values,
+      };
+
       records.set(String(record._id), record);
-      return record;
+      return [record];
     };
     Project.findOneAndUpdate = async (filter, update) => {
       recordCall("findOneAndUpdate", filter);
@@ -126,19 +193,39 @@ describe("Project CRUD", { concurrency: false }, () => {
       return record ?? null;
     };
 
+    legacyReports = new Map();
     taskRows = new Map();
-    Task.find = (filter) => ({ select: () => ({ sort: () => ({ lean: async () =>
-      [...taskRows.values()].filter(task => String(task.project_id) === String(filter.project_id)),
-    }) }) });
+    Task.find = ({ project_id }) => ({
+      select(fields) {
+        const keys = ["_id", ...fields.split(" ")];
+        const lean = async () => [...taskRows.values()]
+          .filter(task => String(task.project_id) === String(project_id))
+          .map(task => Object.fromEntries(keys.map(key => [key, task[key]])));
+
+        return { sort: () => ({ lean }) };
+      },
+    });
     Project.db.transaction = async (operation) => {
-      const before = new Map(records);
+      const snapshot = rows => new Map(
+        [...rows].map(([id, row]) => [id, { ...row }]),
+      );
+
+      const projectsBefore = snapshot(records);
+      const tasksBefore = snapshot(taskRows);
+      const reportsBefore = snapshot(legacyReports);
+      activeSession = { testTransaction: true };
       try {
-        return await operation({ testTransaction: true });
+        return await operation(activeSession);
       } catch (error) {
-        records = before;
+        records = projectsBefore;
+        taskRows = tasksBefore;
+        legacyReports = reportsBefore;
         throw error;
+      } finally {
+        activeSession = undefined;
       }
     };
+    installTaskMocks(t);
     Task.deleteMany = async (filter, { session }) => {
       assert.ok(session.testTransaction);
       recordCall("deleteTasks", filter);
@@ -151,6 +238,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     const app = express();
     app.set("view engine", "ejs");
     app.set("views", fileURLToPath(new URL("../views", import.meta.url)));
+    app.post("/project", parseProjectCreationForm);
     app.use(express.urlencoded({ extended: false, limit: "16kb" }));
     app.use(express.json({ limit: "16kb" }));
     app.use((req, res, next) => {
@@ -253,12 +341,18 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(rejected.includes("ku-avatar-fallback"));
   });
 
-  it("shows progress from the project's tasks and handles an empty task list", async () => {
+  it("shows project-wide progress and both empty weekly lists", async t => {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: Date.parse("2026-12-09T12:00:00+09:00"),
+    });
+
     const auth = await authenticated();
     const project = seed(userA, "Progress project");
     const url = `/project/${project._id}`;
     const empty = await (await request(url, { cookie: auth.cookie })).text();
-    assert.ok(empty.includes("아직 등록된 작업이 없습니다."));
+    assert.ok(empty.includes("이번 주 작업이 없습니다."));
+    assert.ok(empty.includes("다음 주 작업이 없습니다."));
     assert.ok(!empty.includes('role="progressbar"'));
 
     const first = { _id: new mongoose.Types.ObjectId(), project_id: project._id,
@@ -276,6 +370,76 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.match(complete, /role="progressbar"[^>]+aria-valuenow="100"/);
   });
 
+  it("rolls both weekly scrum lists forward at Korean midnight", async t => {
+    const boundary = Date.parse("2026-12-16T00:00:00+09:00");
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: boundary - 1,
+    });
+
+    const auth = await authenticated();
+    const createdAt = new Date("2026-12-09T18:42:00+09:00");
+    const project = seed(userA, "Week view", createdAt);
+    project.total_weeks = 3;
+    const url = `/project/${project._id}`;
+
+    function addTask(title, deadline, fields = {}) {
+      taskRows.set(title, {
+        _id: new mongoose.Types.ObjectId(),
+        project_id: project._id,
+        title,
+        deadline: new Date(deadline),
+        is_done: false,
+        ...fields,
+      });
+
+    }
+
+    addTask("First weekly plan", boundary, { scrum_week: 1 });
+    addTask("Second weekly plan", boundary - 1, { scrum_week: 2 });
+    addTask("Before rollover", boundary - 1, { is_done: true });
+    addTask("At rollover", boundary, { scrum_week: null });
+    addTask("Third weekly plan", boundary + weekMs, { scrum_week: 3 });
+    addTask("After planned weeks", boundary + 2 * weekMs);
+    addTask("Other project task", boundary, { project_id: seed(userB)._id });
+
+    async function checkScrum(currentTitles, nextTitles) {
+      const response = await request(url, { cookie: auth.cookie });
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      const heading = /<h2\b[^>]*>\s*이번 주 스크럼\s*<\/h2>/;
+      const group = /<h3\b[^>]*>\s*(이번 주 작업|다음 주 작업)([\s\S]*?)<\/section>/g;
+      const groups = Array.from(html.matchAll(group));
+
+      assert.match(html, heading);
+      assert.deepEqual(groups.map(match => match[1]), ["이번 주 작업", "다음 주 작업"]);
+      for (const [index, titles] of [currentTitles, nextTitles].entries()) {
+        const content = groups[index][2];
+        assert.ok(content.includes(`${titles.length}개`));
+        const links = content.matchAll(/href="\/task\/([^"]+)"/g);
+        const ids = titles.map(title => String(taskRows.get(title)._id));
+        const displayed = Array.from(links, match => match[1]);
+        assert.deepEqual(displayed.sort(), ids.sort());
+      }
+
+      assert.ok(html.includes(`href="${url}/tasks"`));
+      assert.match(html, /role="progressbar"[^>]+aria-valuenow="17"/);
+    }
+
+    const firstWeek = ["First weekly plan", "Before rollover"];
+    const secondWeek = ["Second weekly plan", "At rollover"];
+    await checkScrum(firstWeek, secondWeek);
+
+    t.mock.timers.setTime(boundary);
+    await checkScrum(secondWeek, ["Third weekly plan"]);
+
+    t.mock.timers.setTime(boundary + weekMs);
+    await checkScrum(["Third weekly plan"], ["After planned weeks"]);
+
+    t.mock.timers.setTime(boundary + 2 * weekMs);
+    await checkScrum(["After planned weeks"], []);
+  });
+
   it("creates, reads, edits and deletes one project through real HTTP routes", async () => {
     const auth = await authenticated();
     const { id, location } = await create(auth, { title: "  First project  ", description: "  First description  " });
@@ -283,7 +447,10 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(records.get(id).description, "First description");
     assert.equal(String(records.get(id).owner_id), userA);
     taskRows.set("own", { _id: new mongoose.Types.ObjectId(), project_id: id, title: "My task", deadline: new Date() });
-    taskRows.set("other", { project_id: seed(userB)._id });
+    const otherId = seed(userB)._id;
+    taskRows.set("other", { project_id: otherId });
+    legacyReports.set("own", { project_id: records.get(id)._id });
+    legacyReports.set("other", { project_id: otherId });
     const detail = await request(location, { cookie: auth.cookie });
     assert.equal(detail.status, 200);
     assert.ok((await detail.text()).includes("First project"));
@@ -298,6 +465,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(deleted.headers.get("location"), "/projects?deleted=1");
     assert.ok(!records.has(id));
     assert.deepEqual([...taskRows.keys()], ["other"]);
+    assert.deepEqual([...legacyReports.keys()], ["other"]);
     assert.equal((await request(`/project/${id}`, { cookie: auth.cookie })).status, 404);
   });
 
@@ -447,7 +615,17 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const values of [{}, { title: "  " }, { title: ["array"] }, { title: { value: "object" } },
       { title: "x".repeat(101) }, { title: "Valid", description: "x".repeat(2001) },
       { title: "Valid", description: [] }, { title: "Valid", git_repo_url: [] }]) {
-      const response = await request("/project", { cookie: auth.cookie, method: "POST", json: { _csrf: auth.csrf, ...values } });
+      const response = await request("/project", {
+        cookie: auth.cookie,
+        method: "POST",
+        json: {
+          _csrf: auth.csrf,
+          totalWeeks: "1",
+          weekPlan1: defaultPlan,
+          ...values,
+        },
+      });
+
       assert.equal(response.status, 400);
     }
     const invalidUpdate = await request(`/project/${record._id}`, { cookie: auth.cookie, method: "PUT",
@@ -480,8 +658,18 @@ describe("Project CRUD", { concurrency: false }, () => {
       "https://github.com@evil.test/owner/repo", "https://name:secret@github.com/owner/repo",
       "https://github.com/owner/repo?tab=readme", "https://github.com/owner/repo#readme",
       "https://github.com/owner/repo/issues", "javascript:alert(1)", "x".repeat(301)]) {
-      const response = await request("/project", { cookie: auth.cookie, method: "POST",
-        form: { _csrf: auth.csrf, title: "URL validation", git_repo_url: url } });
+      const response = await request("/project", {
+        cookie: auth.cookie,
+        method: "POST",
+        form: {
+          _csrf: auth.csrf,
+          title: "URL validation",
+          git_repo_url: url,
+          totalWeeks: "1",
+          weekPlan1: defaultPlan,
+        },
+      });
+
       assert.equal(response.status, 400, url);
     }
     assert.equal(records.size, 0);
@@ -520,8 +708,18 @@ describe("Project CRUD", { concurrency: false }, () => {
     const html = await (await request(`/project/${project._id}/edit`, { cookie: auth.cookie })).text();
     assert.ok(html.includes('value="example/project" selected'));
     for (const repo of ["owner/..", "owner/repo/extra", "https://example.test/repo", { name: "test" }]) {
-      const response = await request("/project", { cookie: auth.cookie, method: "POST",
-        json: { _csrf: auth.csrf, title: "GitHub", git_repo: repo } });
+      const response = await request("/project", {
+        cookie: auth.cookie,
+        method: "POST",
+        json: {
+          _csrf: auth.csrf,
+          title: "GitHub",
+          git_repo: repo,
+          totalWeeks: "1",
+          weekPlan1: defaultPlan,
+        },
+      });
+
       assert.equal(response.status, 400);
     }
     const { id } = await create(auth, { git_repo: "octocat/hello-world" });
@@ -566,10 +764,338 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const [method, path, failed] of [["GET", "/projects", "find"], ["GET", `/project/${id}`, "findOne"],
       ["POST", "/project", "create"], ["PUT", `/project/${id}`, "findOneAndUpdate"], ["DELETE", `/project/${id}`, "findOneAndDelete"]]) {
       failingMethod = failed;
-      const response = await request(path, { cookie: auth.cookie, method,
-        ...(method === "GET" ? {} : { form: { _csrf: auth.csrf, title: "Valid title" } }) });
+      const form = {
+        _csrf: auth.csrf,
+        title: "Valid title",
+        totalWeeks: "1",
+        weekPlan1: defaultPlan,
+      };
+
+      const response = await request(path, {
+        cookie: auth.cookie,
+        method,
+        form: method === "GET" ? undefined : form,
+      });
+
       assert.equal(response.status, 500, failed);
       assert.ok(!(await response.text()).includes("synthetic-private-database-detail"));
     }
   });
+
+  describe("Project week plans", () => {
+    const createdAtMs = Date.parse("2026-12-09T08:37:45.678+09:00");
+    const firstDeadlineMs = Date.parse("2026-12-16T00:00:00+09:00");
+
+    it("sets first-week task deadlines at Korean midnight", async t => {
+      t.mock.timers.enable({
+        apis: ["Date"],
+        now: createdAtMs,
+      });
+
+      const auth = await authenticated();
+      const titles = ["First screen", "Add routes"];
+      const { id } = await create(auth, {
+        weekPlan1: ["  First screen  ", "Add routes"],
+      });
+
+      const project = records.get(id);
+      assert.equal(project.created_at.getTime(), createdAtMs);
+      assert.equal(project.total_weeks, 1);
+      assert.ok(!Object.hasOwn(project, "scrum_week"));
+      const tasks = plannedTasks(id, 1);
+      assert.deepEqual(tasks.map(task => task.title), titles);
+      assert.ok(tasks.every(task => task.deadline.getTime() === firstDeadlineMs));
+      assert.ok(tasks.every(task => task.is_done === false));
+
+      const page = await request(`/project/${id}`, { cookie: auth.cookie });
+      assert.equal(page.status, 200);
+      const html = await page.text();
+      for (const title of titles) assert.ok(html.includes(title));
+    });
+
+    it("removes weekly report links and routes from old projects", async () => {
+      const auth = await authenticated();
+      const project = seed();
+      project.scrum_week = 2;
+      const projectUrl = `/project/${project._id}`;
+      const reportUrl = projectUrl + "/scrum";
+      legacyReports.set("old", { project_id: project._id });
+
+      const overview = await request(projectUrl, { cookie: auth.cookie });
+      assert.equal(overview.status, 200);
+      const html = await overview.text();
+      assert.ok(!html.includes(reportUrl));
+      assert.ok(!html.includes("주간 스크럼"));
+
+      const report = await request(reportUrl, { cookie: auth.cookie });
+      assert.equal(report.status, 404);
+      const submit = await request(reportUrl, {
+        method: "POST",
+        cookie: auth.cookie,
+        form: {
+          _csrf: auth.csrf,
+          week: "2",
+          report: "Old form",
+          plan: "Another week",
+        },
+      });
+
+      assert.equal(submit.status, 404);
+      assert.equal(project.scrum_week, 2);
+      assert.equal(legacyReports.size, 1);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("uses the Korean creation date across midnight", async t => {
+      const midnight = Date.parse("2027-01-01T00:00:00+09:00");
+      t.mock.timers.enable({
+        apis: ["Date"],
+        now: midnight - 1,
+      });
+
+      const auth = await authenticated();
+      const before = await create(auth);
+      t.mock.timers.setTime(midnight);
+      const after = await create(auth);
+
+      assert.equal(
+        plannedTasks(before.id, 1)[0].deadline.getTime(),
+        Date.parse("2027-01-07T00:00:00+09:00"),
+      );
+
+      assert.equal(
+        plannedTasks(after.id, 1)[0].deadline.getTime(),
+        Date.parse("2027-01-08T00:00:00+09:00"),
+      );
+
+    });
+
+    it("requires an explicit project duration between 1 and 52", async () => {
+      const auth = await authenticated();
+      const invalidCounts = [
+        undefined, "", " ", "0", "-1", "1.5", "many", "53", ["1", "2"],
+      ];
+
+      for (const count of invalidCounts) {
+        const response = await request("/project", {
+          method: "POST",
+          cookie: auth.cookie,
+          json: {
+            _csrf: auth.csrf,
+            title: "Duration validation",
+            totalWeeks: count,
+            weekPlan1: defaultPlan,
+          },
+        });
+
+        assert.equal(response.status, 400, String(count));
+      }
+
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("requires a nonempty plan for each selected week", async () => {
+      const auth = await authenticated();
+      const invalidPlans = [
+        {},
+        { weekPlan2: [" ", ""] },
+        { weekPlan2: "x".repeat(101) },
+        { weekPlan2: Array(21).fill("Task") },
+        { weekPlan2: "Build", weekPlan4: "Outside the project" },
+      ];
+
+      for (const fields of invalidPlans) {
+        const response = await request("/project", {
+          method: "POST",
+          cookie: auth.cookie,
+          form: {
+            _csrf: auth.csrf,
+            title: "Keep my project",
+            totalWeeks: "3",
+            weekPlan1: "Sketch",
+            weekPlan3: "Publish",
+            ...fields,
+          },
+        });
+
+        assert.equal(response.status, 400);
+        const html = await response.text();
+        for (const value of ["Keep my project", "Sketch", "Publish"]) {
+          assert.ok(html.includes('value="' + value + '"'));
+        }
+
+        assert.ok(html.includes('name="weekPlan2"'));
+      }
+
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("resizes the plan without JavaScript before a project is saved", async () => {
+      const auth = await authenticated();
+      const response = await request("/project", {
+        method: "POST",
+        cookie: auth.cookie,
+        form: {
+          _csrf: auth.csrf,
+          title: "",
+          prepareWeeks: "1",
+          totalWeeks: "3",
+          weekPlan1: ["Already entered", "Keep this too"],
+        },
+      });
+
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      for (const value of ["Already entered", "Keep this too"]) {
+        assert.ok(html.includes('value="' + value + '"'));
+      }
+
+      for (const week of [1, 2, 3]) {
+        assert.ok(html.includes('name="weekPlan' + week + '"'));
+      }
+
+      assert.ok(!html.includes('name="weekPlan4"'));
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("accepts a full year with 20 maximum-length task titles per week", async () => {
+      const auth = await authenticated();
+      const plans = { totalWeeks: "52" };
+      for (let week = 1; week <= 52; week++) {
+        plans["weekPlan" + week] = Array.from({ length: 20 }, (_, index) =>
+          (week + "-" + index).padEnd(100, "가"),
+        );
+
+      }
+
+      const { id } = await create(auth, plans);
+      assert.equal(records.get(id).total_weeks, 52);
+      assert.equal(taskRows.size, 1040);
+      const firstDeadline = plannedTasks(id, 1)[0].deadline.getTime();
+      for (let week = 1; week <= 52; week++) {
+        const expected = plans["weekPlan" + week];
+        const tasks = plannedTasks(id, week);
+        assert.deepEqual(tasks.map(task => task.title), expected);
+        const due = firstDeadline + (week - 1) * weekMs;
+        assert.ok(tasks.every(task => task.deadline.getTime() === due));
+      }
+    });
+
+    it("requires a valid first plan before persisting anything", async () => {
+      const auth = await authenticated();
+      const invalidPlans = [
+        undefined, "  ", "x".repeat(101), [],
+        ["", "  "], ["Keep task", 1],
+        ["Keep task", { title: "Nested" }], ["Two\nlines", "Task"],
+        ["Keep task", "x".repeat(101)], Array(21).fill("Task"),
+        Array(21).fill("Task").join("\n"),
+      ];
+
+      for (const weekPlan1 of invalidPlans) {
+        const response = await request("/project", {
+          cookie: auth.cookie,
+          method: "POST",
+          json: {
+            _csrf: auth.csrf,
+            title: "Keep title",
+            totalWeeks: "1",
+            weekPlan1,
+          },
+        });
+
+        assert.equal(response.status, 400);
+        const html = await response.text();
+        assert.ok(html.includes("Keep title"));
+        if (weekPlan1?.includes("Keep task")) {
+          assert.ok(html.includes('value="Keep task"'));
+        }
+      }
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("creates tasks in order from repeated title fields", async () => {
+      const auth = await authenticated();
+      const titles = Array.from({ length: 20 }, (_, index) => "작업 " + index);
+      titles[0] = "가".repeat(100);
+      const { id } = await create(auth, {
+        totalWeeks: "2",
+        weekPlan1: ["", ...titles, "   "],
+        weekPlan2: ["  Next task  ", "  ", "Discuss, review"],
+      });
+
+      assert.deepEqual(plannedTasks(id, 1).map(task => task.title), titles);
+
+      assert.equal(records.get(id).total_weeks, 2);
+      const nextTitles = ["Next task", "Discuss, review"];
+      assert.deepEqual(plannedTasks(id, 2).map(task => task.title), nextTitles);
+    });
+
+    it("restores individual titles after another field fails", async () => {
+      const auth = await authenticated();
+      const titles = ["Keep first", "Keep second"];
+      const project = await request("/project", {
+        cookie: auth.cookie,
+        method: "POST",
+        form: {
+          _csrf: auth.csrf,
+          title: "",
+          totalWeeks: "2",
+          weekPlan1: titles[0],
+          weekPlan2: titles[1],
+        },
+      });
+
+      assert.equal(project.status, 400);
+      const html = await project.text();
+      for (const title of titles) {
+        assert.ok(html.includes('value="' + title + '"'));
+      }
+
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("rolls back creation if writing the second week fails", async () => {
+      const auth = await authenticated();
+      failingMethod = "secondWeekTask";
+      const failed = await request("/project", {
+        cookie: auth.cookie,
+        method: "POST",
+        form: {
+          _csrf: auth.csrf,
+          title: "Rollback",
+          totalWeeks: "2",
+          weekPlan1: defaultPlan,
+          weekPlan2: "Second week",
+        },
+      });
+
+      assert.equal(failed.status, 500);
+      assert.equal(records.size, 0);
+      assert.equal(taskRows.size, 0);
+    });
+
+    it("rolls back deletion if cleaning up legacy reports fails", async () => {
+      const auth = await authenticated();
+      const { id } = await create(auth);
+      legacyReports.set("old", { project_id: records.get(id)._id });
+      failingMethod = "deleteLegacyReports";
+      const removed = await request(`/project/${id}`, {
+        cookie: auth.cookie,
+        method: "DELETE",
+        form: { _csrf: auth.csrf },
+      });
+
+      assert.equal(removed.status, 500);
+      assert.ok(records.has(id));
+      assert.equal(legacyReports.size, 1);
+      assert.equal(taskRows.size, 1);
+    });
+
+  });
+
 });

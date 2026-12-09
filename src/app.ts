@@ -6,6 +6,7 @@ import session from "express-session";
 import { GitHubApiError } from "./module/github_module.js";
 import MongoStore from "connect-mongo";
 import { connectDB } from "./config/db.js";
+import { parseProjectCreationForm } from "./middlewares/project_form_parser.js";
 import { authRouter } from "./routers/auth_router.js";
 import User from "./models/user_model.js";
 import Project from "./models/project_model.js";
@@ -34,6 +35,9 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+
+app.post("/project", parseProjectCreationForm);
+
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 app.use(express.json({ limit: "16kb" }));
 
@@ -103,7 +107,7 @@ app.use(express.json({ limit: "16kb" }));
       statusCode,
       message: statusCode === 413 ? "입력 내용을 줄여서 다시 시도해주세요."
         : statusCode === 400 ? "입력 형식이 올바르지 않습니다. 화면을 새로 열고 다시 시도해주세요."
-        : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
+          : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
     });
   });
 

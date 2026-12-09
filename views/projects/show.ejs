@@ -1,6 +1,19 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
-<% const completedCount = tasks.filter(task => task.is_done).length; %>
-<% const progress = tasks.length ? Math.round(completedCount / tasks.length * 100) : 0; %>
+<%
+  const progress = totalCount ? Math.round(100 * completedCount / totalCount) : 0;
+  const scrumGroups = [
+    {
+      id: 'thisWeekTasksTitle',
+      title: '이번 주 작업',
+      tasks: weekTasks,
+    },
+    {
+      id: 'nextWeekTasksTitle',
+      title: '다음 주 작업',
+      tasks: nextWeekTasks,
+    },
+  ];
+%>
 <nav aria-label="현재 위치">
   <ol class="breadcrumb ku-breadcrumb">
     <li class="breadcrumb-item">
@@ -30,23 +43,37 @@
   <div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
 <div class="ku-detail-layout">
-  <section class="ku-panel" aria-labelledby="taskListTitle">
+  <section class="ku-panel" aria-labelledby="scrumTitle">
     <div class="d-flex align-items-center justify-content-between gap-5
       border-bottom border-subtle px-5 py-2 md:px-7 md:py-6">
-      <h2 id="taskListTitle">
-        작업 목록 <span class="fg-secondary fw-normal fs-xs ms-3"><%= tasks.length %></span>
-      </h2>
+      <h2 id="scrumTitle">이번 주 스크럼</h2>
       <a class="ku-text-link py-4 md:py-0 rounded-2"
-        href="/project/<%= project._id %>/tasks">전체 보기</a>
+        href="/project/<%= project._id %>/tasks">전체 작업 보기</a>
     </div>
-    <%- include('../partials/task_list', { tasks }) %>
+    <% for (const group of scrumGroups) { %>
+      <section aria-labelledby="<%= group.id %>">
+        <h3 id="<%= group.id %>" class="fs-sm fw-semibold mb-0 px-5 md:px-7
+          py-3 bg-subtle-secondary border-bottom border-subtle">
+          <%= group.title %>
+          <span class="fg-secondary fw-normal fs-xs ms-3">
+            <%= group.tasks.length %>개
+          </span>
+        </h3>
+        <%- include('../partials/task_list', {
+          tasks: group.tasks,
+          emptyMessage: group.title + '이 없습니다.',
+        }) %>
+      </section>
+    <% } %>
   </section>
   <aside class="ku-project-aside" aria-label="프로젝트 정보">
     <section class="ku-panel ku-overview">
-      <h2>진행 상황</h2>
-      <% if (tasks.length) { %>
+      <h2>프로젝트 전체 진행 상황</h2>
+      <% if (totalCount) { %>
         <div class="ku-progress-heading">
-          <span><strong><%= completedCount %></strong> / <%= tasks.length %>개 완료</span>
+          <span>
+            <strong><%= completedCount %></strong> / <%= totalCount %>개 완료
+          </span>
           <strong><%= progress %>%</strong>
         </div>
         <div class="progress ku-progress" role="progressbar" aria-label="작업 완료율" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
@@ -71,6 +98,9 @@
       <% } %>
     </section>
     <dl class="ku-project-dates">
+      <% if (project.total_weeks) { %>
+        <div><dt>총 기간</dt><dd><%= project.total_weeks %>주</dd></div>
+      <% } %>
       <div><dt>작성일</dt><dd><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
       <div><dt>최종 수정</dt><dd><%= new Date(project.updated_at || project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
     </dl>

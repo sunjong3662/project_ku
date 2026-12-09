@@ -15,6 +15,11 @@ type TaskResponse = Response<unknown, {
   task: InstanceType<typeof Task>;
 }>;
 
+const lastWeeklyTaskMessage =
+  "이 주차에는 작업이 하나만 남아 삭제할 수 없습니다. 작업 내용은 수정할 수 있습니다.";
+
+class LastWeeklyTask extends Error {}
+
 const notFound = (res: Response) => res.status(404).render("error", {
   title: "찾을 수 없습니다", statusCode: 404,
   message: "작업 또는 프로젝트가 없거나 접근할 수 없습니다.",
@@ -71,17 +76,51 @@ function readDeadline(value: unknown) {
 export async function getTasks(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
   const tasks = await Task.find({ project_id: projectId })
-    .select("title deadline complete_date is_done").lean();
+    .select("title deadline complete_date is_done scrum_week")
+    .sort({
+      scrum_week: 1,
+      deadline: 1,
+      _id: 1,
+    })
+    .lean();
+
+  const taskGroups = Map.groupBy(tasks, task => task.scrum_week ?? null);
+  // MongoDB 오름차순 정렬에서 맨 앞에 오는 미지정 그룹은 마지막에 표시한다.
+  const unassigned = taskGroups.get(null);
+  if (unassigned) {
+    taskGroups.delete(null);
+    taskGroups.set(null, unassigned);
+  }
+
   return res.render("projects/tasks", {
-    title: "작업 목록", project_id: projectId, tasks,
+    title: "전체 작업",
+    project_id: projectId,
+    taskGroups,
     notice: req.query.deleted === "1" ? "작업을 삭제했습니다." : "",
   });
+
 }
 
 export function createTaskPage(req: TaskRequest, res: TaskResponse) {
   return res.render("tasks/create", {
     title: "작업 생성", project_id: req.params.id,
   });
+}
+
+function lockOwnedProject(
+  projectId: mongoose.Types.ObjectId,
+  ownerId: string,
+  session: mongoose.ClientSession,
+) {
+  return Project.findOneAndUpdate(
+    {
+      _id: projectId,
+      owner_id: ownerId,
+    },
+    { $inc: { __v: 1 } },
+    { session },
+  );
+
 }
 
 export async function createTask(req: TaskRequest, res: TaskResponse) {
@@ -94,10 +133,10 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
   // 프로젝트 삭제와 생성이 경합해도 부모 없는 작업이 남지 않게 합니다.
   const created = await Project.db.transaction(async (session) => {
-    const project = await Project.findOneAndUpdate(
-      { _id: projectId, owner_id: req.session.userId! },
-      { $inc: { __v: 1 } }, { session },
+    const project = await lockOwnedProject(
+      projectId, req.session.userId!, session,
     );
+
     if (!project) return false;
     await Task.create([{ project_id: projectId, title, deadline }], { session });
     return true;
@@ -106,9 +145,30 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   return res.redirect(303, `/project/${projectId}/tasks`);
 }
 
-export function getTask(req: TaskRequest, res: TaskResponse) {
+async function canDeleteTask(
+  task: InstanceType<typeof Task>, session?: mongoose.ClientSession,
+) {
+  if (task.scrum_week == null) return true;
+
+  const sibling = await Task.exists({
+    project_id: task.project_id,
+    scrum_week: task.scrum_week,
+    _id: { $ne: task._id },
+  }).session(session ?? null);
+
+  return Boolean(sibling);
+}
+
+export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
-  return res.render("tasks/task", { title: task.title, task, notice: "" });
+  const canDelete = await canDeleteTask(task);
+  return res.render("tasks/task", {
+    title: task.title,
+    task,
+    notice: "",
+    deleteRestriction: canDelete ? "" : lastWeeklyTaskMessage,
+  });
+
 }
 
 export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
@@ -238,10 +298,38 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
 }
 
 export async function deleteTask(req: TaskRequest, res: TaskResponse) {
+  const task = res.locals.task;
   const projectId = res.locals.project._id;
-  const task = await Task.findOneAndDelete({
-    _id: req.params.id, project_id: projectId,
-  });
-  if (!task) return notFound(res);
+  const filter = {
+    _id: task._id,
+    project_id: projectId,
+  };
+
+  async function deleteFromWeek(session: mongoose.ClientSession) {
+    // 같은 프로젝트의 삭제를 직렬화한 뒤 주차에 남을 작업을 확인한다.
+    const project = await lockOwnedProject(
+      projectId, req.session.userId!, session,
+    );
+
+    if (!project) return null;
+    if (!(await canDeleteTask(task, session))) throw new LastWeeklyTask();
+    return Task.findOneAndDelete(filter, { session });
+  }
+
+  try {
+    const deleted = task.scrum_week == null
+      ? await Task.findOneAndDelete(filter)
+      : await Project.db.transaction(deleteFromWeek);
+
+    if (!deleted) return notFound(res);
+  } catch (error) {
+    if (!(error instanceof LastWeeklyTask)) throw error;
+    return res.status(409).render("error", {
+      title: "작업을 삭제할 수 없습니다",
+      statusCode: 409,
+      message: lastWeeklyTaskMessage,
+    });
+
+  }
   return res.redirect(303, `/project/${projectId}/tasks?deleted=1`);
 }

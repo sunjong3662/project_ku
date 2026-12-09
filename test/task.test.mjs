@@ -30,12 +30,14 @@ function matchesProject(filter) {
     String(project.owner_id) === String(filter.owner_id);
 }
 
-function seed() {
+function seed(fields = {}) {
   const task = {
     _id: taskId, project_id: projectId, title: "Original task", is_done: false,
     deadline: new Date("2026-12-09T09:30:00+09:00"), commits: [], __v: 0,
+    ...fields,
   };
-  tasks.set(taskId, task);
+
+  tasks.set(task._id, task);
   return task;
 }
 
@@ -64,11 +66,18 @@ describe("Task HTTP routes", () => {
     }));
     mock(Project, "findOne", async (filter) =>
       matchesProject(filter) ? project : null);
-    mock(Project.db, "transaction", (callback) => callback(dbSession));
+    mock(Project.db, "transaction", callback => {
+      dbSession.lockedProjectId = null;
+      dbSession.checkedTaskId = null;
+      return callback(dbSession);
+    });
+
     mock(Project, "findOneAndUpdate", async (filter, update, options) => {
       assert.equal(options.session, dbSession);
       assert.equal(update.$inc.__v, 1);
-      return matchesProject(filter) ? project : null;
+      if (!matchesProject(filter)) return null;
+      dbSession.lockedProjectId = project._id;
+      return project;
     });
     mock(Task, "create", async ([values], options) => {
       assert.equal(options.session, dbSession);
@@ -77,15 +86,49 @@ describe("Task HTTP routes", () => {
       return [task];
     });
     mock(Task, "find", ({ project_id }) => ({
-      select: () => ({ lean: async () =>
-        [...tasks.values()].filter((item) => item.project_id === project_id) }),
+      select(fields) {
+        assert.ok(fields.split(" ").includes("scrum_week"));
+        return {
+          sort(order) {
+            assert.deepEqual(Object.entries(order), [
+              ["scrum_week", 1], ["deadline", 1], ["_id", 1],
+            ]);
+
+            const rows = [...tasks.values()]
+              .filter(task => task.project_id === project_id)
+              .sort((a, b) => (a.scrum_week ?? 0) - (b.scrum_week ?? 0) ||
+                a.deadline - b.deadline || a._id.localeCompare(b._id));
+
+            return { lean: async () => rows };
+          },
+        };
+
+      },
     }));
     mock(Task, "findById", async (id) => tasks.get(String(id)));
+    mock(Task, "exists", filter => ({
+      session: async session => {
+        if (session) {
+          assert.equal(session, dbSession);
+          assert.equal(session.lockedProjectId, filter.project_id);
+          session.checkedTaskId = filter._id.$ne;
+        }
+
+        const sibling = [...tasks.values()].find(task =>
+          task.project_id === filter.project_id &&
+          task.scrum_week === filter.scrum_week &&
+          task._id !== filter._id.$ne,
+        );
+
+        return sibling ? { _id: sibling._id } : null;
+      },
+    }));
+
     mock(Task, "findOne", (filter) => ({ select: async (fields) => {
-      assert.equal(fields, "+photo.data");
-      const task = tasks.get(String(filter._id));
-      return task?.project_id === filter.project_id ? task : null;
-    } }));
+        assert.equal(fields, "+photo.data");
+        const task = tasks.get(String(filter._id));
+        return task?.project_id === filter.project_id ? task : null;
+      } }));
     mock(Task, "findOneAndUpdate", async (filter, update, options) => {
       const task = tasks.get(String(filter._id));
       if (!task || task.project_id !== filter.project_id) return null;
@@ -98,9 +141,14 @@ describe("Task HTTP routes", () => {
       task.__v += update.$inc.__v;
       return task;
     });
-    mock(Task, "findOneAndDelete", async (filter) => {
+    mock(Task, "findOneAndDelete", async (filter, options) => {
       const task = tasks.get(String(filter._id));
       if (!task || task.project_id !== filter.project_id) return null;
+      if (task.scrum_week != null) {
+        assert.equal(options.session, dbSession);
+        assert.equal(options.session.checkedTaskId, task._id);
+      }
+
       writes++;
       tasks.delete(String(task._id));
       return task;
@@ -172,6 +220,76 @@ describe("Task HTTP routes", () => {
     assert.equal(providerCalls, 0);
   });
 
+  it(
+    "lists weeks in ascending order with unassigned tasks last",
+    async () => {
+      const cookie = await login(alice);
+      const url = `/project/${projectId}/tasks`;
+      const empty = await request(url, { cookie });
+      assert.equal(empty.status, 200);
+      assert.ok((await empty.text()).includes("아직 등록된 작업이 없습니다."));
+
+      const unassigned = seed();
+      const firstWeek = seed({
+        _id: "507f1f77bcf86cd799439015",
+        scrum_week: 1,
+      });
+
+      const late = seed({
+        _id: "507f1f77bcf86cd799439016",
+        scrum_week: 3,
+        deadline: new Date("2026-12-15"),
+      });
+
+      const early = seed({
+        _id: "507f1f77bcf86cd799439017",
+        scrum_week: 3,
+        is_done: true,
+      });
+
+      const legacy = seed({
+        _id: "507f1f77bcf86cd799439018",
+        scrum_week: null,
+      });
+
+      const tenthWeek = seed({
+        _id: "507f1f77bcf86cd799439020",
+        scrum_week: 10,
+      });
+
+      seed({
+        _id: "507f1f77bcf86cd799439019",
+        project_id: "507f1f77bcf86cd799439099",
+        scrum_week: 4,
+      });
+
+      const response = await request(url, { cookie });
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      const sectionPattern = /<section\b[^>]*>([\s\S]*?)<\/section>/g;
+      const sections = [...html.matchAll(sectionPattern)];
+      assert.equal(sections.length, 4);
+      const expected = [
+        ["1주차", [firstWeek]],
+        ["3주차", [early, late]],
+        ["10주차", [tenthWeek]],
+        ["주차 미지정", [unassigned, legacy]],
+      ];
+
+      for (const [index, [title, rows]] of expected.entries()) {
+        const section = sections[index][1];
+        const heading = section.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/)?.[1];
+        assert.ok(heading?.includes(title), title);
+        const links = [...section.matchAll(/href="\/task\/([^"]+)"/g)];
+        assert.deepEqual(
+          links.map(match => match[1]),
+          rows.map(row => row._id),
+        );
+
+      }
+    },
+  );
+
   it("requires CSRF on create, multipart update, and delete", async () => {
     const cookie = await login(alice);
     seed();
@@ -235,6 +353,98 @@ describe("Task HTTP routes", () => {
     });
     assert.equal(deleted.status, 303);
     assert.equal(tasks.size, 0);
+  });
+
+  it("keeps the last task in each project week", async () => {
+    const cookie = await login(alice);
+    seed({ scrum_week: 1 });
+    seed({
+      _id: "507f1f77bcf86cd799439021",
+      scrum_week: 2,
+    });
+
+    seed({
+      _id: "507f1f77bcf86cd799439022",
+      project_id: "507f1f77bcf86cd799439020",
+      scrum_week: 1,
+    });
+
+    seed({ _id: "507f1f77bcf86cd799439023" });
+    const url = `/task/${taskId}`;
+    const deleteAction = url + "?_method=DELETE";
+    const detail = await request(url, { cookie });
+    assert.equal(detail.status, 200);
+    const html = await detail.text();
+    assert.ok(!html.includes(deleteAction));
+    assert.match(html, /하나만 남아/);
+
+    for (const [method, path] of [["DELETE", url], ["POST", deleteAction]]) {
+      const denied = await request(path, {
+        cookie,
+        method,
+        form: { _csrf: csrf },
+      });
+
+      assert.equal(denied.status, 409);
+      assert.equal(tasks.size, 4);
+    }
+
+    const sibling = seed({
+      _id: "507f1f77bcf86cd799439024",
+      scrum_week: 1,
+      is_done: true,
+    });
+
+    const updated = await request(url, { cookie });
+    assert.ok((await updated.text()).includes(deleteAction));
+    const deleted = await request(deleteAction, {
+      cookie,
+      method: "POST",
+      form: { _csrf: csrf },
+    });
+
+    assert.equal(deleted.status, 303);
+    assert.equal(tasks.has(taskId), false);
+    const last = await request(`/task/${sibling._id}`, {
+      cookie,
+      method: "DELETE",
+      form: { _csrf: csrf },
+    });
+
+    assert.equal(last.status, 409);
+    assert.ok(tasks.has(sibling._id));
+  });
+
+  it("keeps one task during concurrent deletions in a week", async () => {
+    const cookie = await login(alice);
+    const first = seed({ scrum_week: 1 });
+    const second = seed({
+      _id: "507f1f77bcf86cd799439025",
+      scrum_week: 1,
+    });
+
+    // Model the serialization of writes to the same project document.
+    const transaction = Project.db.transaction;
+    let queued = Promise.resolve();
+    mock(Project.db, "transaction", callback => {
+      const result = queued.then(() => transaction(callback));
+      queued = result.catch(() => {});
+      return result;
+    });
+
+    const responses = await Promise.all([first, second].map(task =>
+      request(`/task/${task._id}`, {
+        cookie,
+        method: "DELETE",
+        form: { _csrf: csrf },
+      }),
+    ));
+
+    assert.deepEqual(responses.map(response => response.status).sort(), [
+      303, 409,
+    ]);
+
+    assert.equal(tasks.size, 1);
   });
 
   it("renders Bootstrap commit rows for both full pages and branch changes", async () => {

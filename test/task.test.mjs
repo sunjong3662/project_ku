@@ -88,10 +88,18 @@ describe("Task HTTP routes", () => {
     }));
     mock(Project, "findOne", async (filter) =>
       matchesProject(filter) ? project : null);
+    // MongoDB serializes transactions writing to the same project document.
+    let queued = Promise.resolve();
     mock(Project.db, "transaction", callback => {
-      dbSession.lockedProjectId = null;
-      dbSession.checkedTaskId = null;
-      return callback(dbSession);
+      const result = queued.then(() => {
+        dbSession.lockedProjectId = null;
+        dbSession.checkedTaskId = null;
+        dbSession.commitCheckTaskId = null;
+        return callback(dbSession);
+      });
+
+      queued = result.catch(() => {});
+      return result;
     });
 
     mock(Project, "findOneAndUpdate", async (filter, update, options) => {
@@ -107,8 +115,27 @@ describe("Task HTTP routes", () => {
       const task = Object.assign(seed(), values);
       return [task];
     });
-    mock(Task, "find", ({ project_id }) => ({
+    mock(Task, "find", filter => ({
       select(fields) {
+        const { project_id } = filter;
+        if (fields === "commits -_id") {
+          assert.deepEqual(filter["commits.0"], { $exists: true });
+          assert.ok(filter._id.$ne);
+          return {
+            session(session) {
+              if (session) {
+                assert.equal(session, dbSession);
+                assert.equal(session.lockedProjectId, project_id);
+                session.commitCheckTaskId = filter._id.$ne;
+              }
+              return this;
+            },
+            lean: async () => [...tasks.values()].filter(task =>
+              task.project_id === project_id && task._id !== filter._id.$ne &&
+              task.commits?.length,
+            ).map(task => ({ commits: task.commits })),
+          };
+        }
         assert.ok(fields.split(" ").includes("scrum_week"));
         assert.ok(fields.split(" ").includes("completion_deadline"));
         return {
@@ -168,6 +195,10 @@ describe("Task HTTP routes", () => {
       const versions = filter.__v.$in ?? [filter.__v];
       if (!versions.includes(task.__v)) return null;
       assert.equal(options.runValidators, true);
+      if (update.$set.commits.some(commit => !task.commits.includes(commit))) {
+        assert.equal(options.session, dbSession);
+        assert.equal(options.session.commitCheckTaskId, task._id);
+      }
       writes++;
       Object.assign(task, update.$set);
       Object.keys(update.$unset).forEach((key) => delete task[key]);
@@ -684,15 +715,6 @@ describe("Task HTTP routes", () => {
       scrum_week: 1,
     });
 
-    // Model the serialization of writes to the same project document.
-    const transaction = Project.db.transaction;
-    let queued = Promise.resolve();
-    mock(Project.db, "transaction", callback => {
-      const result = queued.then(() => transaction(callback));
-      queued = result.catch(() => {});
-      return result;
-    });
-
     const responses = await Promise.all([first, second].map(task =>
       request(`/task/${task._id}`, {
         cookie,
@@ -712,12 +734,15 @@ describe("Task HTTP routes", () => {
     const cookie = await login(alice);
     const task = seed();
     const saved = "2".repeat(40);
-    task.commits = [saved + ": Stored change"];
+    task.commits = [saved + ": fix: Align <layout>"];
+    const detail = await taskDetail(cookie);
+    assert.match(detail, />\s*2222222: fix: Align &lt;layout&gt;\s*<\/td>/);
+    assert.deepEqual(task.commits, [saved + ": fix: Align <layout>"]);
     const url = `/task/${taskId}/edit?branch=main`;
     const page = await (await request(url, { cookie })).text();
     assert.match(page, /id="branch" form="branch-query"/);
     assert.match(page, /class="spinner-border" role="status"/);
-    assert.match(page, /for="saved-0">2222222: Stored change/);
+    assert.match(page, /for="saved-0">2222222: fix: Align &lt;layout&gt;/);
 
     const response = await request(url, {
       cookie, headers: { "X-Requested-With": "XMLHttpRequest" },
@@ -736,6 +761,221 @@ describe("Task HTTP routes", () => {
       cookie, headers: { "X-Requested-With": "XMLHttpRequest" },
     });
     assert.match(await empty.text(), /추가할 커밋이 없습니다/);
+  });
+
+  it("shows the first five commit choices and folds the rest under 더보기",
+    async () => {
+      const cookie = await login(alice);
+      seed();
+      const history = Array.from("abcdef123456", digit => digit.repeat(40));
+
+      const usedSha = history[0];
+      seed({
+        _id: "507f1f77bcf86cd799439015",
+        commits: [usedSha + ": Used"],
+      });
+
+      let rows = [];
+      const baseFetch = globalThis.fetch;
+      mock(globalThis, "fetch", async url => {
+        if (!new URL(url).pathname.endsWith("/commits")) return baseFetch(url);
+        return Response.json(rows);
+      });
+
+      const url = `/task/${taskId}/edit?branch=main`;
+      const values = /name="commits"[^>]*value="([a-f0-9]{40})"/g;
+      for (const count of [5, history.length]) {
+        rows = history.slice(0, count).map(sha => ({
+          sha,
+          commit: { message: "Commit " + sha[0] },
+        }));
+
+        const ordered = [...history.slice(1, count), usedSha];
+        for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
+          const page = await request(url, { cookie, headers });
+          assert.equal(page.status, 200);
+          const html = await page.text();
+          const visible = html.match(/<ul\b[^>]*id="commits"[^>]*>([\s\S]*?)<\/ul>/);
+          assert.ok(visible);
+          assert.deepEqual(Array.from(visible[1].matchAll(values), m => m[1]),
+            ordered.slice(0, 5));
+
+          if (count === 5) {
+            assert.doesNotMatch(html, /더보기/);
+            continue;
+          }
+
+          const more = html.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
+          assert.ok(more);
+          assert.doesNotMatch(more[1], /\bopen\b/);
+          assert.match(more[2], /<summary\b[^>]*>\s*더보기\s*<\/summary>/);
+          assert.deepEqual(Array.from(more[2].matchAll(values), m => m[1]),
+            ordered.slice(5));
+
+          const usedInput = new RegExp(`<input\\b[^>]*value="${usedSha}"[^>]*>`);
+          assert.match(more[2].match(usedInput)?.[0] ?? "", /\bdisabled\b/);
+        }
+      }
+    },
+  );
+
+  it("applies the task start date on lookup and save unless all dates are selected",
+    async () => {
+      const cookie = await login(alice);
+      const url = `/task/${taskId}/edit?branch=main`;
+      const baseFetch = globalThis.fetch;
+      const starts = [];
+      mock(globalThis, "fetch", async url => {
+        const { pathname, searchParams } = new URL(url);
+        if (!pathname.endsWith("/commits")) return baseFetch(url);
+        const since = searchParams.get("since");
+        starts.push(since);
+        return Response.json(since ? [] : [{
+          sha, commit: { message: "Old change" },
+        }]);
+      });
+
+      project.created_at = new Date("2026-12-10T17:34:56.000Z");
+      const createdAt = new Date("2026-12-15T03:04:05.000Z");
+      for (const [fields, expected] of [
+        [{}, "2012-10-17T21:13:27.000Z"],
+        [{ createdAt }, createdAt.toISOString()],
+        [{ scrum_week: 1, createdAt }, project.created_at.toISOString()],
+        [{ scrum_week: 2, createdAt }, "2026-12-17T15:00:00.000Z"],
+      ]) {
+        seed(fields);
+        for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
+          assert.equal((await request(url, { cookie, headers })).status, 200);
+          assert.equal(starts.pop(), expected);
+        }
+      }
+
+      const fields = { branch: "main", commits: sha };
+      assert.equal((await updateTask(cookie, fields)).status, 400);
+      assert.equal(starts.pop(), "2026-12-17T15:00:00.000Z");
+      for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
+        const all = await request(url + "&commitRange=all", { cookie, headers });
+        assert.equal(all.status, 200);
+        assert.match(await all.text(), /Old change/);
+        assert.equal(starts.pop(), null);
+      }
+
+      const saved = await updateTask(cookie, { ...fields, commitRange: "all" });
+      assert.equal(saved.status, 303);
+      assert.equal(starts.pop(), null);
+      assert.equal(writes, 1);
+    },
+  );
+
+  it("lists commits linked to other tasks last, preserving each group's order",
+    async () => {
+      const cookie = await login(alice);
+      const [usedA, freeA, usedB, freeB, shared, own] =
+        ["d", "3", "a", "1", "4", "9"].map(digit => digit.repeat(40));
+
+      const saved = [shared + ": Shared", own + ": Own"];
+      const task = seed({ commits: [...saved] });
+      seed({
+        _id: "507f1f77bcf86cd799439015",
+        commits: [usedB + ": Used B", shared + ": Shared", usedA + ": Used A"],
+      });
+
+      const baseFetch = globalThis.fetch;
+      mock(globalThis, "fetch", async url => {
+        if (!new URL(url).pathname.endsWith("/commits")) return baseFetch(url);
+        const history = [usedA, freeA, shared, usedB, own, freeB];
+        return Response.json(history.map(sha => ({
+          sha,
+          commit: { message: "Commit " + sha[0] },
+        })));
+
+      });
+
+      const url = `/task/${taskId}/edit?branch=main`;
+      const form = new URLSearchParams({ _csrf: csrf, editCommits: "1" });
+      for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
+        const response = await request(url, { cookie, headers });
+        assert.equal(response.status, 200);
+        const html = await response.text();
+        const options = /name="commits"[^>]*value="([a-f0-9]{40})"/g;
+        const order = Array.from(html.matchAll(options), match => match[1]);
+        assert.deepEqual(order, [freeA, freeB, usedA, usedB]);
+        if (!headers["X-Requested-With"]) {
+          const kept = /name="keptCommits"[^>]*value="(\d+)"/g;
+          const indexes = Array.from(html.matchAll(kept), match => match[1]);
+          assert.deepEqual(indexes, ["1", "0"]);
+          for (const index of indexes) form.append("keptCommits", index);
+        }
+      }
+
+      const result = await request(`/task/${taskId}?_method=PUT`, {
+        cookie,
+        method: "POST",
+        body: form,
+      });
+
+      assert.equal(result.status, 303);
+      assert.deepEqual(task.commits, saved);
+    },
+  );
+
+  it("disables a commit used on another task in the same project", async () => {
+    const cookie = await login(alice);
+    const task = seed();
+    const sibling = seed({
+      _id: "507f1f77bcf86cd799439015",
+      commits: [savedCommit],
+    });
+
+    const url = `/task/${taskId}/edit?branch=main`;
+    const input = new RegExp(`<input\\b[^>]*value="${sha}"[^>]*>`);
+    for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
+      const page = await request(url, { cookie, headers });
+      assert.equal(page.status, 200);
+      const html = await page.text();
+      assert.match(html.match(input)?.[0] ?? "", /\bdisabled\b/);
+      assert.match(html, /<li class="[^"]*bg-subtle-secondary/);
+      assert.match(html, /다른 작업에 연결됨/);
+    }
+
+    const fields = { branch: "main", commits: sha };
+    assert.equal((await updateTask(cookie, fields)).status, 409);
+    assert.deepEqual(task.commits, []);
+    assert.equal(writes, 0);
+
+    task.commits = [savedCommit];
+    const keep = await updateTask(cookie, { editCommits: "1", keptCommits: "0" });
+    assert.equal(keep.status, 303);
+    assert.deepEqual(task.commits, [savedCommit]);
+
+    task.commits = [];
+    sibling.project_id = "507f1f77bcf86cd799439099";
+    const separate = await request(url, { cookie });
+    const checkbox = (await separate.text()).match(input)?.[0];
+    assert.ok(checkbox);
+    assert.doesNotMatch(checkbox, /\bdisabled\b/);
+    assert.equal((await updateTask(cookie, fields)).status, 303);
+    assert.deepEqual(task.commits, [savedCommit]);
+  });
+
+  it("allows only one task to claim a commit on concurrent saves", async () => {
+    const cookie = await login(alice);
+    const first = seed();
+    const second = seed({ _id: "507f1f77bcf86cd799439015" });
+    const responses = await Promise.all([first, second].map(task =>
+      request(`/task/${task._id}`, {
+        method: "PUT",
+        cookie,
+        form: { _csrf: csrf, branch: "main", commits: sha },
+      }),
+    ));
+
+    assert.deepEqual(responses.map(response => response.status).sort(), [
+      303, 409,
+    ]);
+
+    assert.deepEqual([first, second].flatMap(task => task.commits), [savedCommit]);
+    assert.equal(writes, 1);
   });
 
   it("completes with two files, preserves them across edits and serves the owner", async () => {

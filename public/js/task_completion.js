@@ -34,7 +34,7 @@ memo.form.addEventListener("submit", event => {
   // 폼을 연 뒤에 마감이 지났을 수 있다.
   updateRequirements();
   const checkedCommit = memo.form.querySelector(
-    '[name="keptCommits"]:checked, [name="commits"]:checked',
+    ':is([name="keptCommits"], [name="commits"]):checked:enabled',
   );
 
   const missingEvidence = status.value === "done" && !checkedCommit &&

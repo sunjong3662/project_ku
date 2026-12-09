@@ -3,6 +3,10 @@ import mongoose from "mongoose";
 import Project, { projectRepository } from "../models/project_model.js";
 import Task, { taskCompletion } from "../models/task_model.js";
 import {
+  otherTaskCommitShas, savedCommitSha, taskCommitStart,
+} from "../module/task_commits.js";
+
+import {
   getBranches, getCommits, GitHubApiError,
 } from "../module/github_module.js";
 import {
@@ -23,6 +27,7 @@ const lastWeeklyTaskMessage =
   "이 주차에는 작업이 하나만 남아 삭제할 수 없습니다. 작업 내용은 수정할 수 있습니다.";
 
 class LastWeeklyTask extends Error {}
+class TaskEditConflict extends Error {}
 
 const notFound = (res: Response) => res.status(404).render("error", {
   title: "찾을 수 없습니다", statusCode: 404,
@@ -164,6 +169,11 @@ async function canDeleteTask(
   return Boolean(sibling);
 }
 
+function savedCommitLabel(commit: string) {
+  const sha = savedCommitSha(commit);
+  return sha ? commit.substring(0, 7) + commit.substring(sha.length) : commit;
+}
+
 export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const completion = taskCompletion(task);
@@ -171,6 +181,7 @@ export async function getTask(req: TaskRequest, res: TaskResponse) {
   return res.render("tasks/task", {
     title: task.title,
     task,
+    savedCommitLabel,
     hasPhoto: await hasTaskPhoto(task.photo, task.photo_url),
     completedLate: completion?.late ?? false,
     completionDeadline: completion?.deadline ?? null,
@@ -198,10 +209,20 @@ export async function getTaskAttachment(req: TaskRequest, res: TaskResponse) {
   return sendTaskAttachment(res, task.attachment);
 }
 
+function unusedCommitsFirst(a: { used: boolean }, b: { used: boolean }) {
+  return Number(a.used) - Number(b.used);
+}
+
 export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const repo = projectRepository(res.locals.project);
   const selected = req.query.branch;
+  const commitRange = req.query.commitRange ?? "task";
+  if (commitRange !== "task" && commitRange !== "all") {
+    return invalidForm(res, "커밋 조회 기간을 확인해주세요.");
+  }
+
+  const commitStart = taskCommitStart(task, res.locals.project);
   if (selected !== undefined && typeof selected !== "string") {
     return invalidForm(res, "브랜치를 확인해주세요.");
   }
@@ -218,17 +239,41 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
       if (branch && !branches.some((item) => item.name === branch)) {
         return invalidForm(res, "저장소의 브랜치를 선택해주세요.");
       }
-      if (branch) commits = await getCommits(req, repo, branch);
+      if (branch) {
+        const since = commitRange === "task" ? commitStart : undefined;
+        commits = await getCommits(req, repo, branch, since);
+      }
     } catch (error) {
       if (!(error instanceof GitHubApiError)) throw error;
       if (req.xhr) return res.sendStatus(error.status);
       githubError = error.message;
     }
   }
-  const options = { task, branch, commits, githubError };
+  const usedShas = commits.length || task.commits?.length
+    ? await otherTaskCommitShas(task.project_id, task._id) : new Set<string>();
+
+  const stored = task.commits ?? [];
+  const savedShas = new Set(stored.map(savedCommitSha));
+  const commitOptions = commits
+    .filter(({ sha }) => !savedShas.has(sha.toLowerCase()))
+    .map(({ sha, commit }) => ({
+      sha,
+      label: sha.substring(0, 7) + ": " + commit.message,
+      used: usedShas.has(sha.toLowerCase()),
+    }))
+    .sort(unusedCommitsFirst);
+
+  const options = { branch, commitOptions, githubError, commitRange, commitStart };
+
   if (req.xhr) return res.render("partials/task_commit_options", options);
+  const savedCommits = stored.map((commit, index) => ({
+    index,
+    label: savedCommitLabel(commit),
+    used: usedShas.has(savedCommitSha(commit) ?? ""),
+  })).sort(unusedCommitsFirst);
+
   return res.render("tasks/form", {
-    ...options, title: "작업 수정", branches,
+    ...options, title: "작업 수정", branches, task, savedCommits,
     hasSavedPhoto: await hasTaskPhoto(task.photo, task.photo_url),
     completedLate: taskCompletion(task)?.late ?? false,
     deadline: new Date(task.deadline.getTime() + 9 * 3600_000)
@@ -259,9 +304,10 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
   }
 
   const version = task.__v ?? 0;
-  const conflict = () => res.status(409).render("error", {
+  const changedMessage = "작업을 다시 열고 최신 내용에서 수정해주세요.";
+  const conflict = (message = changedMessage) => res.status(409).render("error", {
     title: "작업이 변경되었습니다", statusCode: 409,
-    message: "작업을 다시 열고 최신 내용에서 수정해주세요.",
+    message,
   });
   if (body.version !== undefined && body.version !== String(version)) {
     return conflict();
@@ -281,9 +327,19 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
         Number(index) < storedCommits.length)) {
     return invalidForm(res, "선택한 커밋을 확인해주세요.");
   }
+  const keptIndexes = new Set(kept.map(Number));
   const commits = body.editCommits === "1"
-    ? kept.map((index) => storedCommits[Number(index)]!) : [...storedCommits];
+    ? storedCommits.filter((_, index) => keptIndexes.has(index))
+    : [...storedCommits];
+
+  const addedShas = selected.filter(sha =>
+    !storedCommits.some(commit => savedCommitSha(commit) === sha));
+
   if (selected.length) {
+    const commitRange = body.commitRange ?? "task";
+    if (commitRange !== "task" && commitRange !== "all") {
+      return invalidForm(res, "커밋 조회 기간을 확인해주세요.");
+    }
     const repo = projectRepository(res.locals.project);
     if (!repo || !req.session.githubAccessToken ||
         typeof body.branch !== "string" || !body.branch ||
@@ -294,11 +350,14 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
     if (!branches.some((item) => item.name === body.branch)) {
       return invalidForm(res, "저장소의 브랜치를 선택해주세요.");
     }
-    const available = await getCommits(req, repo, body.branch);
+    const since = commitRange === "task"
+      ? taskCommitStart(task, res.locals.project) : undefined;
+
+    const available = await getCommits(req, repo, body.branch, since);
     for (const sha of selected) {
       const commit = available.find((item) => item.sha === sha);
       if (!commit) return invalidForm(res, "브랜치의 커밋을 다시 선택해주세요.");
-      if (!commits.some((item) => item.startsWith(sha + ": "))) {
+      if (!commits.some(item => savedCommitSha(item) === sha)) {
         commits.push(`${sha}: ${commit.commit.message.slice(0, 300)}`);
       }
     }
@@ -319,10 +378,13 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
     }
   }
 
-  const updated = await Task.findOneAndUpdate({
-    _id: task._id, project_id: res.locals.project._id,
+  const filter = {
+    _id: task._id,
+    project_id: res.locals.project._id,
     __v: version === 0 ? { $in: [0, null] } : version,
-  }, {
+  };
+
+  const update = {
     $set: {
       title,
       deadline,
@@ -344,8 +406,44 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
       ...(photo ? { photo_url: 1 } : {}),
     },
     $inc: { __v: 1 },
-  }, { runValidators: true });
-  if (!updated) return conflict();
+  };
+
+  async function saveTask(session?: mongoose.ClientSession) {
+    if (session) {
+      // 같은 프로젝트에서 동시에 같은 SHA를 연결하는 요청을 직렬화한다.
+      const project = await lockOwnedProject(
+        task.project_id, req.session.userId!, session,
+      );
+
+      if (!project) throw new TaskEditConflict(changedMessage);
+      const usedShas = await otherTaskCommitShas(
+        task.project_id, task._id, session,
+      );
+
+      if (addedShas.some(sha => usedShas.has(sha))) {
+        throw new TaskEditConflict("다른 작업에 연결된 커밋입니다. 목록을 다시 확인해주세요.");
+      }
+    }
+
+    const updated = await Task.findOneAndUpdate(filter, update, {
+      runValidators: true,
+      ...(session && { session }),
+    });
+
+    if (!updated) throw new TaskEditConflict(changedMessage);
+  }
+
+  try {
+    if (addedShas.length) {
+      await Project.db.transaction(session => saveTask(session));
+    } else {
+      await saveTask();
+    }
+  } catch (error) {
+    if (error instanceof TaskEditConflict) return conflict(error.message);
+    throw error;
+  }
+
   return res.redirect(303, `/task/${task._id}`);
 }
 

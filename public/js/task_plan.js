@@ -60,7 +60,7 @@ export function setupTaskPlan(editor) {
   add.addEventListener("click", addDraft);
   draft.addEventListener("input", updateControls);
 
-  draft.addEventListener("keydown", event => {
+  draft.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) {
       return;
     }
@@ -69,7 +69,7 @@ export function setupTaskPlan(editor) {
     addDraft();
   });
 
-  list.addEventListener("click", event => {
+  list.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove]");
     if (!button || list.childElementCount <= 1) return;
 
@@ -85,7 +85,6 @@ export function setupTaskPlan(editor) {
   draft.form.addEventListener("submit", () => {
     if (!draft.matches(":disabled")) addDraft();
   });
-
 }
 
 document.querySelectorAll("[data-task-plan]").forEach(setupTaskPlan);

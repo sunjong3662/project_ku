@@ -22,7 +22,7 @@
 </div>
 <%- include('../partials/project_nav', { project, tab: 'tasks' }) %>
 <% if (notice) { %>
-  <div class="alert theme-success" role="status"><%= notice %></div>
+<div class="alert theme-success" role="status"><%= notice %></div>
 <% } %>
 <div data-live-region="taskGroups"><%- include('../partials/project_task_groups', { taskGroups }) %></div>
 <%- include('../partials/footer') %>

@@ -53,23 +53,25 @@ app.use(express.json({ limit: "64kb" }));
   await Scrum.init();
 
   // 로그인 세션도 현재 연결한 DB에 저장합니다.
-  app.use(session({
-    name: process.env.SESSION_COOKIE_NAME || "projectku.sid",
-    secret: sessionSecret,
-    resave: false,
-    saveUninitialized: false,
-    store: MongoStore.create({
-      client: db.connection.getClient(),
-      dbName: db.connection.name,
-      collectionName: "sessions",
+  app.use(
+    session({
+      name: process.env.SESSION_COOKIE_NAME || "projectku.sid",
+      secret: sessionSecret,
+      resave: false,
+      saveUninitialized: false,
+      store: MongoStore.create({
+        client: db.connection.getClient(),
+        dbName: db.connection.name,
+        collectionName: "sessions",
+      }),
+      cookie: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 24 * 60 * 60 * 1000,
+      },
     }),
-    cookie: {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 24 * 60 * 60 * 1000,
-    },
-  }));
+  );
 
   app.get("/", (req, res) => res.redirect(req.session.userId ? "/projects" : "/login"));
   app.get("/login", (req, res) => {
@@ -83,10 +85,13 @@ app.use(express.json({ limit: "64kb" }));
   app.use(taskRouter);
   app.use(projectRouter);
 
-  app.use((req, res) => res.status(404).render("error", {
-    title: "페이지를 찾을 수 없습니다", statusCode: 404,
-    message: "요청한 페이지가 없습니다.",
-  }));
+  app.use((req, res) =>
+    res.status(404).render("error", {
+      title: "페이지를 찾을 수 없습니다",
+      statusCode: 404,
+      message: "요청한 페이지가 없습니다.",
+    }),
+  );
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) {
@@ -94,20 +99,29 @@ app.use(express.json({ limit: "64kb" }));
     }
     if (err instanceof GitHubApiError) {
       return res.status(err.status).render("error", {
-        title: "GitHub 요청 실패", statusCode: err.status, message: err.message,
+        title: "GitHub 요청 실패",
+        statusCode: err.status,
+        message: err.message,
       });
     }
     let statusCode = 500;
-    if (typeof err === "object" && err !== null && "status" in err
-      && (err.status === 400 || err.status === 413 || err.status === 502)) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "status" in err &&
+      (err.status === 400 || err.status === 413 || err.status === 502)
+    ) {
       statusCode = err.status;
     }
     res.status(statusCode).render("error", {
       title: statusCode >= 500 ? "오류가 발생했습니다" : "입력 내용을 확인해주세요",
       statusCode,
-      message: statusCode === 413 ? "입력 내용을 줄여서 다시 시도해주세요."
-        : statusCode === 400 ? "입력 형식이 올바르지 않습니다. 화면을 새로 열고 다시 시도해주세요."
-          : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
+      message:
+        statusCode === 413
+          ? "입력 내용을 줄여서 다시 시도해주세요."
+          : statusCode === 400
+            ? "입력 형식이 올바르지 않습니다. 화면을 새로 열고 다시 시도해주세요."
+            : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
     });
   });
 

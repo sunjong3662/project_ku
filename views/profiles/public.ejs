@@ -8,18 +8,18 @@
     <% if (preview) { %><div class="alert theme-info mb-7" role="status">나에게만 보이는 미리보기입니다. 저장된 내용을 보여줍니다.</div><% } %>
     <%- include('../partials/profile_card', { profile, isPage: true }) %>
     <% if (projects.length) { %>
-      <section class="ku-public-projects" aria-labelledby="featuredProjectsTitle">
-        <h2 id="featuredProjectsTitle">대표 프로젝트 <span><%= projects.length %></span></h2>
-        <div class="list-group ku-project-list">
-          <% for (const project of projects) { %>
-            <article class="list-group-item ku-public-project">
-              <h3><%= project.title %></h3>
-              <% if (project.description) { %><p class="ku-break"><%= project.description %></p><% } %>
-              <% if (project.git_repo) { %><a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer"><%= project.git_repo %> ↗</a><% } %>
-            </article>
-          <% } %>
-        </div>
-      </section>
+    <section class="ku-public-projects" aria-labelledby="featuredProjectsTitle">
+      <h2 id="featuredProjectsTitle">대표 프로젝트 <span><%= projects.length %></span></h2>
+      <div class="list-group ku-project-list">
+        <% for (const project of projects) { %>
+        <article class="list-group-item ku-public-project">
+          <h3><%= project.title %></h3>
+          <% if (project.description) { %><p class="ku-break"><%= project.description %></p><% } %>
+          <% if (project.git_repo) { %><a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer"><%= project.git_repo %> ↗</a><% } %>
+        </article>
+        <% } %>
+      </div>
+    </section>
     <% } %>
   </main>
   <footer class="ku-public-profile-footer">Project: KU</footer>

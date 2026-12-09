@@ -8,7 +8,7 @@
 </div>
 <% if (notice) { %><div class="alert theme-success mb-7" role="status"><%= notice %></div><% } %>
 <% if (Object.keys(errors).length) { %>
-  <div class="alert theme-danger mb-7" role="alert">입력한 내용을 확인해주세요. 변경 사항은 저장되지 않았습니다.</div>
+<div class="alert theme-danger mb-7" role="alert">입력한 내용을 확인해주세요. 변경 사항은 저장되지 않았습니다.</div>
 <% } %>
 <div class="ku-profile-settings">
   <div class="ku-profile-sections">
@@ -43,7 +43,7 @@
           <label for="profileTheme">배너 색</label>
           <select class="form-control" id="profileTheme" name="profile_theme" <%= errors.profile_theme ? 'aria-invalid=true aria-describedby=profileThemeError' : '' %>>
             <% for (const [value, label] of [['green', '초록'], ['blue', '파랑'], ['violet', '보라']]) { %>
-              <option value="<%= value %>" <%= values.profile_theme === value ? 'selected' : '' %>><%= label %></option>
+            <option value="<%= value %>" <%= values.profile_theme === value ? 'selected' : '' %>><%= label %></option>
             <% } %>
           </select>
           <% if (errors.profile_theme) { %><p class="ku-field-error" id="profileThemeError"><%= errors.profile_theme %></p><% } %>
@@ -52,16 +52,16 @@
           <legend>대표 프로젝트 <span class="ku-field-help">최대 3개</span></legend>
           <p class="ku-field-help" id="featuredHelp">선택한 프로젝트의 이름·설명·저장소 주소가 공개 프로필에 표시됩니다.</p>
           <% if (projects.length) { %>
-            <div class="list-group">
-              <% for (const project of projects) { %>
-                <label class="list-group-item d-flex gap-5">
-                  <input class="check flex-shrink-0" type="checkbox" name="featured_projects" value="<%= project._id %>" <%= values.featured_projects.includes(String(project._id)) ? 'checked' : '' %> aria-describedby="featuredHelp<%= errors.featured_projects ? ' featuredError' : '' %>">
-                  <span class="ku-break"><strong><%= project.title %></strong><small class="ku-project-choice-description"><%= project.description || '설명 없음' %></small></span>
-                </label>
-              <% } %>
-            </div>
+          <div class="list-group">
+            <% for (const project of projects) { %>
+            <label class="list-group-item d-flex gap-5">
+              <input class="check flex-shrink-0" type="checkbox" name="featured_projects" value="<%= project._id %>" <%= values.featured_projects.includes(String(project._id)) ? 'checked' : '' %> aria-describedby="featuredHelp<%= errors.featured_projects ? ' featuredError' : '' %>">
+              <span class="ku-break"><strong><%= project.title %></strong><small class="ku-project-choice-description"><%= project.description || '설명 없음' %></small></span>
+            </label>
+            <% } %>
+          </div>
           <% } else { %>
-            <p class="ku-field-help mb-0">등록한 프로젝트가 없습니다. <a href="/project">프로젝트 만들기</a></p>
+          <p class="ku-field-help mb-0">등록한 프로젝트가 없습니다. <a href="/project">프로젝트 만들기</a></p>
           <% } %>
           <% if (errors.featured_projects) { %><p class="ku-field-error" id="featuredError"><%= errors.featured_projects %></p><% } %>
         </fieldset>
@@ -88,10 +88,10 @@
           </form>
         </div>
         <% if (github && hasRepoScope !== true) { %>
-          <div class="ku-relink-note">
-            <p class="ku-field-help"><%= hasRepoScope === false ? '공개 저장소는 계속 이용할 수 있습니다. 비공개 저장소에 필요한 repo 권한을 확인하지 못했습니다.' : '기존 연동의 저장소 권한 정보가 없습니다.' %></p>
-            <form method="post" action="/auth/github"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="btn-outline theme-secondary btn-sm">비공개 저장소 권한 다시 요청</button></form>
-          </div>
+        <div class="ku-relink-note">
+          <p class="ku-field-help"><%= hasRepoScope === false ? '공개 저장소는 계속 이용할 수 있습니다. 비공개 저장소에 필요한 repo 권한을 확인하지 못했습니다.' : '기존 연동의 저장소 권한 정보가 없습니다.' %></p>
+          <form method="post" action="/auth/github"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit" class="btn-outline theme-secondary btn-sm">비공개 저장소 권한 다시 요청</button></form>
+        </div>
         <% } %>
       </div>
     </section>

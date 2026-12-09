@@ -26,7 +26,7 @@
 </div>
 <%- include('../partials/project_nav', { project, tab: 'overview' }) %>
 <% if (notice) { %>
-  <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+<div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
 <div data-live-region="projectFields"><%- include('../partials/project_fields', { project }) %></div>
 <div class="ku-detail-layout">
@@ -39,20 +39,20 @@
     <section class="ku-panel ku-overview">
       <h2>저장소</h2>
       <% if (project.git_repo) { %>
-        <a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>"
-          target="_blank" rel="noopener noreferrer">
-          <span class="fg-primary text-decoration-underline"><%= project.git_repo %></span>
-          <span aria-hidden="true">↗</span>
-        </a>
+      <a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>"
+        target="_blank" rel="noopener noreferrer">
+        <span class="fg-primary text-decoration-underline"><%= project.git_repo %></span>
+        <span aria-hidden="true">↗</span>
+      </a>
       <% } else { %>
-        <p class="fg-secondary mb-0">등록한 저장소가 없습니다.</p>
-        <% if (isOwner) { %><a class="ku-text-link d-inline-block mt-3 py-4 md:py-0 rounded-2"
-          href="/project/<%= project._id %>/edit">저장소 연결하기</a><% } %>
+      <p class="fg-secondary mb-0">등록한 저장소가 없습니다.</p>
+      <% if (isOwner) { %><a class="ku-text-link d-inline-block mt-3 py-4 md:py-0 rounded-2"
+        href="/project/<%= project._id %>/edit">저장소 연결하기</a><% } %>
       <% } %>
     </section>
     <dl class="ku-project-dates">
       <% if (project.total_weeks) { %>
-        <div><dt>총 기간</dt><dd><%= project.total_weeks %>주</dd></div>
+      <div><dt>총 기간</dt><dd><%= project.total_weeks %>주</dd></div>
       <% } %>
       <div><dt>작성일</dt><dd><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
       <div><dt>최종 수정</dt><dd><%= new Date(project.updated_at || project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>

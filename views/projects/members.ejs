@@ -1,0 +1,26 @@
+<%- include('../partials/header', { activePage: 'projects' }) %>
+<div class="ku-page-heading"><div><h1>구성원</h1><p class="fg-secondary mb-0 ku-break"><%= project.title %></p></div><a class="btn-outline theme-secondary" href="/project/<%= project._id %>">프로젝트 보기</a></div>
+<%- include('../partials/project_nav', { project, tab: 'members' }) %>
+<% if (notice) { %><div class="alert theme-success mb-7" role="status"><%= notice %></div><% } %>
+<div class="ku-team-layout">
+  <div data-live-region="members"><%- include('../partials/member_list', { people, project, isOwner }) %></div>
+  <aside class="ku-project-aside"><section class="ku-panel ku-overview">
+    <h2><%= isOwner ? '팀원 초대' : '참여 안내' %></h2>
+    <% if (isOwner) { %>
+      <p class="fg-secondary">링크를 받은 사람이 로그인한 뒤 참여를 수락하면 작업과 스크럼을 함께 관리할 수 있어요.</p>
+      <% if (invitePath) { %>
+        <label class="ku-field-help" for="inviteLink">초대 링크</label><input class="form-control mb-5" id="inviteLink" value="<%= invitePath %>" data-invite-path="<%= invitePath %>" readonly>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-copy-invite>링크 복사</button><p class="ku-field-help" role="status" data-invite-feedback></p>
+      <% } %>
+      <% if (inviteExpires) { %><p class="ku-field-help mb-5">만료: <%= new Date(inviteExpires).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %></p><% } %>
+      <form method="post" action="/project/<%= project._id %>/invite"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-solid theme-primary" type="submit"><%= inviteExpires ? '새 초대 링크 만들기' : '초대 링크 만들기' %></button></form>
+      <p class="ku-field-help mt-5">링크는 7일 동안 유효하며, 새로 만들면 기존 링크는 사용할 수 없습니다.</p>
+      <% if (inviteExpires) { %><form class="mt-5" method="post" action="/project/<%= project._id %>/invite/revoke"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-text theme-danger btn-sm" type="submit">초대 링크 폐기</button></form><% } %>
+    <% } else { %>
+      <p class="fg-secondary">참여자는 작업·담당자·진행 상태를 함께 관리하고 스크럼을 남길 수 있어요. 초대와 프로젝트 설정은 소유자가 관리합니다.</p>
+      <details class="ku-inline-confirm"><summary>프로젝트 나가기</summary><form method="post" action="/project/<%= project._id %>/leave"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><p>내 작업 배정은 해제되며 작성한 기록은 프로젝트에 남습니다.</p><button class="btn-outline theme-danger btn-sm" type="submit">나가기 확인</button></form></details>
+    <% } %>
+  </section></aside>
+</div>
+<script type="module" src="/js/project-invite.js"></script>
+<%- include('../partials/footer') %>

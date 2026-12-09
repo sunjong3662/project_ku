@@ -27,7 +27,8 @@ function mock(object, name, fn) {
 
 function matchesProject(filter) {
   return project && String(project._id) === String(filter._id) &&
-    String(project.owner_id) === String(filter.owner_id);
+    (filter.$or ? filter.$or.some(part => part.owner_id === project.owner_id
+      || (project.members || []).includes(part.members)) : String(project.owner_id) === String(filter.owner_id));
 }
 
 function seed() {

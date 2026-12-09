@@ -1,6 +1,6 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
 <div class="d-flex align-items-center justify-content-between gap-5 flex-wrap mt-7 mb-5">
-  <h1 class="mb-0 ku-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
+  <h1 data-live-task-title class="mb-0 ku-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
     <%= task.title %>
   </h1>
   <a class="btn-solid theme-primary" href="/project/<%= task.project_id %>/">프로젝트</a>
@@ -19,93 +19,10 @@
     <%= notice %>
   </div>
 <% } %>
-<div class="row">
+<%- include('../partials/project_live', { project }) %>
+<div data-live-region="taskDetails"><%- include('../partials/task_details', { task, assigneeName }) %></div>
+<div class="row" data-live-task-actions>
   <div class="xl:col-8 lg:col-10">
-    <div class="card mb-7">
-      <div class="card-header">기본 정보</div>
-      <div class="card-body">
-        <div class="table-responsive">
-          <table class="table mb-0 ku-project-info">
-            <tbody>
-              <tr>
-                <th scope="row">진행 여부</th>
-                <td>
-                  <%= (task.is_done) ? "완료" : "미완료" %>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">마감 기한</th>
-                <% const passed = new Date(task.deadline) - new Date() %>
-                <td class="<%= (passed < 0 && !task.is_done) ? 'fw-bold fg-danger' : '' %>">
-                  <%= new Date(task.deadline)
-                    .toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
-                  <% if (!task.is_done) { %>
-                    (
-                      <%= Math.ceil(Math.abs(passed) / 86400000) %>일
-                      <%= (passed < 0 ) ? "초과" : "남음" %>
-                    )
-                  <% } %>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-    <% const hasPhoto = task.photo?.contentType || (task.photo_url && task.photo_url !== "/uploads/undefined"); %>
-    <% if (task.is_done || task.memo || hasPhoto) { %>
-      <div class="card mb-7">
-        <div class="card-header">작업 기록</div>
-        <div class="card-body">
-          <div class="table-responsive">
-            <table class="table mb-0 ku-project-info">
-              <tbody>
-                <% if (hasPhoto) { %>
-                  <tr>
-                    <th scope="row">작업 사진</th>
-                    <td><img src="/task/<%= task._id %>/photo"
-                      class="img-fluid" alt="첨부한 작업 사진"></td>
-                  </tr>
-                <% } %>
-                <% if (task.is_done && task.complete_date) { %>
-                  <tr>
-                    <th scope="row">완료 일시</th>
-                    <td><%= new Date(task.complete_date)
-                      .toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %></td>
-                  </tr>
-                <% } %>
-                <% if (task.memo) { %>
-                  <tr>
-                    <th scope="row">메모</th>
-                    <td><%= task.memo %></td>
-                  </tr>
-                <% } %>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    <% } %>
-    <% if (task.commits?.length) { %>
-      <div class="card mb-7">
-        <div class="card-header">커밋 정보</div>
-        <div class="card-body">
-          <div class="table-responsive">
-            <table class="table mb-0 ku-project-info">
-              <tbody>
-                <% task.commits.forEach(commit => { %>
-                  <tr>
-                    <td class="font-monospace">
-                      <%= commit %>
-                    </td>
-                  </tr>
-                <% }) %>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    <% } %>
     <div class="d-flex gap-3 mb-7">
       <a class="btn-solid theme-success"
         href="/task/<%= task._id %>/edit">

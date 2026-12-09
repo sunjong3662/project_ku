@@ -4,8 +4,11 @@ import {
   getProjects, newProject, createProject, getProject,
   editProject, updateProject, deleteProject, getProjectCommits,
 } from "../controllers/project_controller.js";
+import { collaborationRouter } from "./collaboration_router.js";
+import { liveRouter } from "./live_router.js";
 
 export const projectRouter = Router();
+projectRouter.use(liveRouter);
 
 projectRouter.use(["/projects", "/project"], requireLogin, (req, res, next) => {
   const method = req.body?._method;
@@ -23,3 +26,4 @@ projectRouter.route("/project/:id")
   .put(updateProject)
   .delete(deleteProject);
 projectRouter.get("/project/:id/commits", getProjectCommits);
+projectRouter.use(collaborationRouter);

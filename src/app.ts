@@ -13,6 +13,7 @@ import { projectRouter } from "./routers/project_router.js";
 import taskRouter from "./routers/task_router.js";
 import "dotenv/config";
 import Task from "./models/task_model.js";
+import Scrum from "./models/scrum_model.js";
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -47,6 +48,7 @@ app.use(express.json({ limit: "16kb" }));
   await User.init();
   await Project.init();
   await Task.init();
+  await Scrum.init();
 
   // 로그인 세션도 현재 연결한 DB에 저장합니다.
   app.use(session({

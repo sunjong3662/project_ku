@@ -17,6 +17,9 @@ const task = new Schema({
     type: String,
     maxlength: 500,
   },
+  assignee_id: { type: SchemaTypes.ObjectId, ref: "User", default: null },
+  created_by: { type: SchemaTypes.ObjectId, ref: "User" },
+  updated_by: { type: SchemaTypes.ObjectId, ref: "User" },
   is_done: {
     type: Boolean,
     required: true,

@@ -1,7 +1,9 @@
-import type { NextFunction, Request, Response } from "express";
+import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import Project, { projectRepository } from "../models/project_model.js";
 import Task from "../models/task_model.js";
+import { lockProject, projectMemberIds, projectPeople } from "../module/project_access.js";
+import { notifyProject } from "../module/project_events.js";
 import {
   getBranches, getCommits, GitHubApiError,
 } from "../module/github_module.js";
@@ -13,6 +15,7 @@ type TaskRequest = Request<{ id: string }>;
 type TaskResponse = Response<unknown, {
   project: InstanceType<typeof Project>;
   task: InstanceType<typeof Task>;
+  currentUser: { _id: unknown; name: string; avatarUrl?: string | null };
 }>;
 
 const notFound = (res: Response) => res.status(404).render("error", {
@@ -24,33 +27,6 @@ const invalidForm = (res: Response, message: string) =>
   res.status(400).render("error", {
     title: "입력 내용을 확인해주세요", statusCode: 400, message,
   });
-
-export async function requireOwnedProject(
-  req: TaskRequest, res: TaskResponse, next: NextFunction,
-) {
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) return notFound(res);
-  const project = await Project.findOne({
-    _id: req.params.id, owner_id: req.session.userId!,
-  });
-  if (!project) return notFound(res);
-  res.locals.project = project;
-  next();
-}
-
-export async function requireOwnedTask(
-  req: TaskRequest, res: TaskResponse, next: NextFunction,
-) {
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) return notFound(res);
-  const task = await Task.findById(req.params.id);
-  if (!task) return notFound(res);
-  const project = await Project.findOne({
-    _id: task.project_id, owner_id: req.session.userId!,
-  });
-  if (!project) return notFound(res);
-  res.locals.project = project;
-  res.locals.task = task;
-  next();
-}
 
 function readTitle(value: unknown) {
   if (typeof value !== "string") return null;
@@ -71,44 +47,52 @@ function readDeadline(value: unknown) {
 export async function getTasks(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
   const tasks = await Task.find({ project_id: projectId })
-    .select("title deadline complete_date is_done").lean();
+    .select("title deadline complete_date is_done assignee_id").lean();
+  const people = await projectPeople(res.locals.project, res.locals.currentUser);
   return res.render("projects/tasks", {
-    title: "작업 목록", project_id: projectId, tasks,
+    title: "작업 목록", project_id: projectId,
+    tasks: tasks.map(task => ({ ...task,
+      assigneeName: people.find(person => person.id === String(task.assignee_id))?.name || "미지정" })),
     notice: req.query.deleted === "1" ? "작업을 삭제했습니다." : "",
   });
 }
 
-export function createTaskPage(req: TaskRequest, res: TaskResponse) {
+export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
   return res.render("tasks/create", {
     title: "작업 생성", project_id: req.params.id,
+    people: await projectPeople(res.locals.project, res.locals.currentUser),
   });
 }
 
 export async function createTask(req: TaskRequest, res: TaskResponse) {
   const title = readTitle(req.body?.title);
   const deadline = readDeadline(req.body?.deadline);
-  if (!title || !deadline) {
+  const assignee = readAssignee(req.body?.assignee_id, res.locals.project);
+  if (!title || !deadline || assignee === false) {
     return invalidForm(res, "작업명(최대 100자)과 마감 일시를 확인해주세요.");
   }
 
   const projectId = res.locals.project._id;
   // 프로젝트 삭제와 생성이 경합해도 부모 없는 작업이 남지 않게 합니다.
   const created = await Project.db.transaction(async (session) => {
-    const project = await Project.findOneAndUpdate(
-      { _id: projectId, owner_id: req.session.userId! },
-      { $inc: { __v: 1 } }, { session },
-    );
-    if (!project) return false;
-    await Task.create([{ project_id: projectId, title, deadline }], { session });
+    const project = await lockProject(projectId, req.session.userId!, session);
+    if (!project || (assignee && !projectMemberIds(project).includes(assignee))) return false;
+    await Task.create([{ project_id: projectId, title, deadline,
+      assignee_id: assignee ? new mongoose.Types.ObjectId(assignee) : null,
+      created_by: new mongoose.Types.ObjectId(req.session.userId!),
+      updated_by: new mongoose.Types.ObjectId(req.session.userId!) }], { session });
     return true;
   });
   if (!created) return notFound(res);
+  notifyProject(projectId);
   return res.redirect(303, `/project/${projectId}/tasks`);
 }
 
-export function getTask(req: TaskRequest, res: TaskResponse) {
+export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
-  return res.render("tasks/task", { title: task.title, task, notice: "" });
+  const people = await projectPeople(res.locals.project, res.locals.currentUser);
+  return res.render("tasks/task", { title: task.title, task, notice: "",
+    assigneeName: people.find(person => person.id === String(task.assignee_id))?.name || "미지정" });
 }
 
 export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
@@ -150,6 +134,7 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
   if (req.xhr) return res.render("partials/task_commit_options", options);
   return res.render("tasks/form", {
     ...options, title: "작업 수정", branches,
+    people: await projectPeople(res.locals.project, res.locals.currentUser),
     deadline: new Date(task.deadline.getTime() + 9 * 3600_000)
       .toISOString().slice(0, 16),
   });
@@ -163,6 +148,12 @@ function readSelection(value: unknown): string[] | null {
   return [...new Set<string>(items)];
 }
 
+function readAssignee(value: unknown, project: { owner_id: unknown; members?: unknown[] }) {
+  if (value === undefined || value === "" || value === null) return null;
+  return typeof value === "string" && mongoose.isObjectIdOrHexString(value)
+    && projectMemberIds(project).includes(value) ? value : false;
+}
+
 export async function editTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const body = req.body ?? {};
@@ -172,8 +163,10 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
   const status = body.status === undefined
     ? (task.is_done ? "done" : "pending") : body.status;
   const memo = body.memo ?? task.memo ?? "";
+  const assignee = body.assignee_id === undefined ? task.assignee_id ?? null
+    : readAssignee(body.assignee_id, res.locals.project);
   if (!title || !deadline || !["pending", "done"].includes(status) ||
-      typeof memo !== "string" || memo.length > 500) {
+      typeof memo !== "string" || memo.length > 500 || assignee === false) {
     return invalidForm(res, "작업명, 마감 일시, 상태, 메모(최대 500자)를 확인해주세요.");
   }
 
@@ -220,28 +213,35 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
 
   const done = status === "done";
   const photo = req.file ? readUploadedPhoto(req.file) : undefined;
-  const updated = await Task.findOneAndUpdate({
-    _id: task._id, project_id: res.locals.project._id,
-    __v: version === 0 ? { $in: [0, null] } : version,
-  }, {
-    $set: { title, deadline, memo, is_done: done, commits,
-      ...(done ? { complete_date: task.complete_date ?? new Date() } : {}),
-      ...(photo ? { photo } : {}),
-    },
-    $unset: { ...(!done ? { complete_date: 1 } : {}),
-      ...(photo ? { photo_url: 1 } : {}),
-    },
-    $inc: { __v: 1 },
-  }, { runValidators: true });
+  const updated = await Project.db.transaction(async session => {
+    const project = await lockProject(res.locals.project._id, req.session.userId!, session);
+    if (!project || (assignee && !projectMemberIds(project).includes(String(assignee)))) return null;
+    return Task.findOneAndUpdate({
+      _id: task._id, project_id: res.locals.project._id,
+      __v: version === 0 ? { $in: [0, null] } : version,
+    }, {
+      $set: { title, deadline, memo, is_done: done, commits, assignee_id: assignee, updated_by: req.session.userId,
+        ...(done ? { complete_date: task.complete_date ?? new Date() } : {}),
+        ...(photo ? { photo } : {}),
+      },
+      $unset: { ...(!done ? { complete_date: 1 } : {}),
+        ...(photo ? { photo_url: 1 } : {}),
+      },
+      $inc: { __v: 1 },
+    }, { runValidators: true, session });
+  });
   if (!updated) return conflict();
+  notifyProject(res.locals.project._id);
   return res.redirect(303, `/task/${task._id}`);
 }
 
 export async function deleteTask(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
-  const task = await Task.findOneAndDelete({
-    _id: req.params.id, project_id: projectId,
+  const task = await Project.db.transaction(async session => {
+    if (!await lockProject(projectId, req.session.userId!, session)) return null;
+    return Task.findOneAndDelete({ _id: req.params.id, project_id: projectId }, { session });
   });
   if (!task) return notFound(res);
+  notifyProject(projectId);
   return res.redirect(303, `/project/${projectId}/tasks?deleted=1`);
 }

@@ -3,6 +3,9 @@ import { isGitHubRepository } from "../module/github_module.js";
 
 type ProjectData = {
   owner_id: mongoose.Types.ObjectId;
+  members: mongoose.Types.ObjectId[];
+  invite_hash?: string;
+  invite_expires_at?: Date;
   title: string;
   description: string;
   git_repo?: string;
@@ -27,6 +30,9 @@ export function projectRepository(project: Pick<ProjectData, "git_repo" | "git_r
 
 const projectSchema = new mongoose.Schema<ProjectData>({
   owner_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  members: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+  invite_hash: { type: String, select: false },
+  invite_expires_at: { type: Date, select: false },
   title: { type: String, required: true, trim: true, maxlength: 100 },
   description: { type: String, trim: true, maxlength: 2000, default: "" },
   git_repo: {
@@ -40,4 +46,6 @@ const projectSchema = new mongoose.Schema<ProjectData>({
 });
 
 projectSchema.index({ owner_id: 1, created_at: -1 });
+projectSchema.index({ members: 1, created_at: -1 });
+projectSchema.index({ invite_hash: 1 }, { sparse: true });
 export default mongoose.model("Project", projectSchema);

@@ -7,6 +7,7 @@
 <li class="breadcrumb-divider" aria-hidden="true"></li>
 <li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">작업 수정</span></li>
 </ol>
+<%- include('../partials/project_live', { project, liveEditing: 'task' }) %>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="card mb-7">
@@ -38,6 +39,7 @@
               <span class="form-text" id="deadline-help">한국 시간 기준</span>
             </div>
           </div>
+          <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: task.assignee_id }) %></div>
           <div class="form-field mb-7">
             <label for="memo">작업 메모</label>
             <textarea class="form-control" id="memo" name="memo" maxlength="500"

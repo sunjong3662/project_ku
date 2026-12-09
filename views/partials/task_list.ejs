@@ -14,6 +14,7 @@
                     <span class="ku-task-state <%= task.is_done ? 'is-done' : '' %>" aria-hidden="true"><%= task.is_done ? '✓' : '' %></span>
                     <div class="ku-task-copy">
                         <span class="ku-task-title <%= task.is_done ? 'is-done' : '' %>"><%= task.title %></span>
+                        <% if (task.assigneeName) { %><span class="ku-task-date fg-secondary">담당 <%= task.assigneeName %></span><% } %>
                         <% if (date) { %>
                             <span class="ku-task-date <%= overdue ? 'fg-danger' : 'fg-secondary' %>"><%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %> <%= task.is_done ? '완료' : '까지' %></span>
                         <% } %>

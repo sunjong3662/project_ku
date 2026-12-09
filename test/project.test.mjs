@@ -8,6 +8,7 @@ import { projectRouter } from "../dist/routers/project_router.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
+import Scrum from "../dist/models/scrum_model.js";
 
 const userA = "507f1f77bcf86cd799439011";
 const userB = "507f1f77bcf86cd799439012";
@@ -16,15 +17,18 @@ const methods = ["find", "findOne", "create", "findOneAndUpdate", "findOneAndDel
 const originalMethods = Object.fromEntries(methods.map((method) => [method, Project[method]]));
 const originalFindTasks = Task.find;
 const originalDeleteTasks = Task.deleteMany;
+const originalDeleteScrums = Scrum.deleteMany;
 const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
 let server, baseUrl, store, records, calls, failingMethod;
 
 function matching(filter) {
-  return [...records.values()].filter((record) =>
-    Object.entries(filter).every(([key, value]) => String(record[key]) === String(value)),
-  );
+  const matches = (record, query) => Object.entries(query).every(([key, value]) =>
+    key === "$or" ? value.some(part => matches(record, part))
+      : Array.isArray(record[key]) ? record[key].some(item => String(item) === String(value))
+      : String(record[key]) === String(value));
+  return [...records.values()].filter(record => matches(record, filter));
 }
 
 function recordCall(method, filter) {
@@ -127,6 +131,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     };
 
     taskRows = new Map();
+    Scrum.deleteMany = async () => ({ deletedCount: 0 });
     Task.find = (filter) => ({ select: () => ({ sort: () => ({ lean: async () =>
       [...taskRows.values()].filter(task => String(task.project_id) === String(filter.project_id)),
     }) }) });
@@ -177,6 +182,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const method of methods) Project[method] = originalMethods[method];
     Task.find = originalFindTasks;
     Task.deleteMany = originalDeleteTasks;
+    Scrum.deleteMany = originalDeleteScrums;
     Project.db.transaction = originalTransaction;
     User.findById = originalFindUser;
     if (server) {
@@ -323,7 +329,9 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(missing.status, 200);
     assert.ok(missingHtml.includes("검색한 프로젝트가 없어요."));
     assert.ok(!missingHtml.includes("PRIVATE_OTHER_PROJECT"));
-    assert.ok(calls.filter((call) => call.method === "find").every((call) => String(call.filter.owner_id) === userA));
+    for (const call of calls.filter(call => call.method === "find")) {
+      assert.deepEqual(call.filter, { $or: [{ owner_id: userA }, { members: userA }] });
+    }
   });
 
   it("sorts by creation date or Korean title and ignores unknown sort options", async () => {

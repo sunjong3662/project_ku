@@ -2,7 +2,7 @@
 <div class="ku-page-heading">
     <div>
         <h1>내 프로젝트들</h1>
-        <p class="fg-secondary mb-0">작업할 프로젝트를 선택하세요.</p>
+        <p class="fg-secondary mb-0">내가 만들었거나 참여한 프로젝트를 함께 관리하세요.</p>
     </div>
     <a class="btn-solid theme-primary" href="/project">
         <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>프로젝트 만들기
@@ -55,6 +55,7 @@
                     <span class="ku-project-mark" aria-hidden="true"><svg class="ku-icon"><use href="#ku-file-earmark" /></svg></span>
                     <div class="ku-project-copy">
                         <h2><%= project.title %></h2>
+                        <span class="ku-project-role"><%= String(project.owner_id) === String(currentUser._id) ? '소유자' : '참여 중' %> · <%= 1 + (project.members || []).length %>명</span>
                         <p><%= project.description ? project.description.slice(0, 120) : '아직 설명이 없습니다.' %><%= project.description && project.description.length > 120 ? '…' : '' %></p>
                     </div>
                     <span class="ku-project-arrow" aria-hidden="true">↗</span>

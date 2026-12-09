@@ -10,12 +10,13 @@
 <li class="breadcrumb-divider" aria-hidden="true"></li>
 <li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">작업 목록</span></li>
 </ol>
+<%- include('../partials/project_nav', { project, tab: 'tasks' }) %>
 <% if (notice) { %>
   <div class="alert theme-success" role="status"><%= notice %></div>
 <% } %>
 <div class="card mb-7">
   <div class="card-body">
-    <%- include('../partials/task_list', { tasks }) %>
+    <div data-live-region="taskList"><%- include('../partials/task_list', { tasks }) %></div>
   </div>
 </div>
 <%- include('../partials/footer') %>

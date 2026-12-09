@@ -1,14 +1,19 @@
 <%- include('../partials/head') %>
 <body class="ku-auth-page ku-auth-error">
-    <main class="form-signin w-100 m-auto ku-auth-content">
-        <a class="ku-brand mb-9" href="/login"><img src="/images/project-ku-icon.png" alt="" width="40" height="40" /><span>Project: KU</span></a>
-        <p class="fg-secondary mb-3">오류 <%= statusCode %></p>
-        <h1 class="fs-xl mb-7"><%= title %></h1>
-        <p class="mb-9"><%= message %></p>
-        <div class="d-flex gap-3 flex-wrap">
-            <a class="btn-solid theme-primary" href="<%= retryUrl %>"><%= retryLabel %></a>
-            <a class="btn-outline theme-secondary" href="/login">로그인 화면으로</a>
-        </div>
-    </main>
+  <main class="form-signin w-100 m-auto ku-auth-content">
+    <a class="ku-brand rounded mb-7" href="/login">
+      <img src="/images/project-ku-icon.png" alt="" width="40" height="40" />
+      <span>Project: KU</span>
+    </a>
+    <p class="fg-secondary fs-sm mb-3">오류 <%= statusCode %></p>
+    <h1 class="fs-2xl mb-3"><%= title %></h1>
+    <p class="mb-7"><%= message %></p>
+    <div class="d-flex gap-3 flex-wrap">
+      <a class="btn-solid theme-primary" href="<%= retryUrl %>">
+        <%= retryLabel %>
+      </a>
+      <a class="btn-outline theme-secondary" href="/login">로그인 화면으로</a>
+    </div>
+  </main>
 </body>
 </html>

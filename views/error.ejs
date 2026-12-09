@@ -1,10 +1,21 @@
 <%- include('partials/header', { activePage: '' }) %>
-                        <h1 class="mt-7"><%= title %></h1>
-                        <div class="card mb-7 mt-7">
-                            <div class="card-body p-7">
-                                <p class="fg-secondary mb-3">오류 <%= statusCode %></p>
-                                <p class="mb-7"><%= message %></p>
-                                <a class="btn-solid theme-primary" href="<%= currentUser ? '/projects' : '/login' %>"><%= currentUser ? '프로젝트 목록으로' : '로그인 화면으로' %></a>
-                            </div>
-                        </div>
+<div class="ku-page-heading">
+  <h1 class="ku-break mb-0"><%= title %></h1>
+</div>
+<div class="row">
+  <div class="xl:col-8 lg:col-10">
+    <div class="card">
+      <div class="card-body gap-5 md:gap-7 p-5 md:p-7">
+        <div class="d-grid gap-3">
+          <p class="fg-secondary fs-sm mb-0">오류 <%= statusCode %></p>
+          <p class="ku-break mb-0"><%= message %></p>
+        </div>
+        <a class="btn-solid theme-primary"
+          href="<%= currentUser ? '/projects' : '/login' %>"><%=
+          currentUser ? '프로젝트 목록으로' : '로그인 화면으로'
+        %></a>
+      </div>
+    </div>
+  </div>
+</div>
 <%- include('partials/footer') %>

@@ -2,73 +2,89 @@
 <% const completedCount = tasks.filter(task => task.is_done).length; %>
 <% const progress = tasks.length ? Math.round(completedCount / tasks.length * 100) : 0; %>
 <nav aria-label="현재 위치">
-    <ol class="breadcrumb ku-breadcrumb">
-        <li class="breadcrumb-item"><a class="breadcrumb-link" href="/projects">내 프로젝트들</a></li>
-        <li class="breadcrumb-divider" aria-hidden="true"></li>
-        <li class="breadcrumb-item" aria-current="page"><span class="breadcrumb-link active">프로젝트 상세</span></li>
-    </ol>
+  <ol class="breadcrumb ku-breadcrumb">
+    <li class="breadcrumb-item">
+      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+        href="/projects">내 프로젝트들</a>
+    </li>
+    <li class="breadcrumb-divider" aria-hidden="true"></li>
+    <li class="breadcrumb-item" aria-current="page">
+      <span class="breadcrumb-link active px-3 sm:px-4">프로젝트 상세</span>
+    </li>
+  </ol>
 </nav>
 <div class="ku-page-heading ku-project-heading">
-    <div>
-        <h1 class="ku-break"><%= project.title %></h1>
-        <p class="fg-secondary ku-project-description"><%= project.description || '아직 설명이 없습니다.' %></p>
-    </div>
-    <div class="d-flex gap-3 flex-wrap ku-page-actions">
-        <a class="btn-outline theme-secondary" href="/project/<%= project._id %>/edit">프로젝트 수정</a>
-        <a class="btn-solid theme-primary" href="/project/<%= project._id %>/task">
-            <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>작업 추가
-        </a>
-    </div>
+  <div>
+    <h1 class="ku-break"><%= project.title %></h1>
+    <p class="fg-secondary ku-project-description"><%= project.description || '아직 설명이 없습니다.' %></p>
+  </div>
+  <div class="d-flex gap-3 flex-wrap ku-page-actions">
+    <a class="btn-solid theme-primary" href="/project/<%= project._id %>/task">
+      <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>
+      작업 추가
+    </a>
+    <a class="btn-outline theme-secondary" href="/project/<%= project._id %>/edit">프로젝트 수정</a>
+  </div>
 </div>
 <% if (notice) { %>
-    <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+  <div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
 <div class="ku-detail-layout">
-    <section class="ku-panel" aria-labelledby="taskListTitle">
-        <div class="ku-panel-heading">
-            <h2 id="taskListTitle">작업 목록 <span class="fg-secondary"><%= tasks.length %></span></h2>
-            <a class="ku-text-link" href="/project/<%= project._id %>/tasks">전체 보기</a>
+  <section class="ku-panel" aria-labelledby="taskListTitle">
+    <div class="d-flex align-items-center justify-content-between gap-5
+      border-bottom border-subtle px-5 py-2 md:px-7 md:py-6">
+      <h2 id="taskListTitle">
+        작업 목록 <span class="fg-secondary fw-normal fs-xs ms-3"><%= tasks.length %></span>
+      </h2>
+      <a class="ku-text-link py-4 md:py-0 rounded-2"
+        href="/project/<%= project._id %>/tasks">전체 보기</a>
+    </div>
+    <%- include('../partials/task_list', { tasks }) %>
+  </section>
+  <aside class="ku-project-aside" aria-label="프로젝트 정보">
+    <section class="ku-panel ku-overview">
+      <h2>진행 상황</h2>
+      <% if (tasks.length) { %>
+        <div class="ku-progress-heading">
+          <span><strong><%= completedCount %></strong> / <%= tasks.length %>개 완료</span>
+          <strong><%= progress %>%</strong>
         </div>
-        <%- include('../partials/task_list', { tasks }) %>
+        <div class="progress ku-progress" role="progressbar" aria-label="작업 완료율" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" style="width: <%= progress %>%"></div>
+        </div>
+      <% } else { %>
+        <p class="fg-secondary mb-0">작업을 추가하면 진행 상황을 확인할 수 있어요.</p>
+      <% } %>
     </section>
-    <aside class="ku-project-aside" aria-label="프로젝트 정보">
-        <section class="ku-panel ku-overview">
-            <h2>진행 상황</h2>
-            <% if (tasks.length) { %>
-                <div class="ku-progress-heading">
-                    <span><strong><%= completedCount %></strong> / <%= tasks.length %>개 완료</span>
-                    <strong><%= progress %>%</strong>
-                </div>
-                <div class="progress ku-progress" role="progressbar" aria-label="작업 완료율" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar" style="width: <%= progress %>%"></div>
-                </div>
-            <% } else { %>
-                <p class="fg-secondary mb-0">작업을 추가하면 진행 상황을 확인할 수 있어요.</p>
-            <% } %>
-        </section>
-        <section class="ku-panel ku-overview">
-            <h2>저장소</h2>
-            <% if (project.git_repo) { %>
-                <a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>" target="_blank" rel="noopener noreferrer"><%= project.git_repo %> <span aria-hidden="true">↗</span></a>
-            <% } else { %>
-                <p class="fg-secondary mb-0">등록한 저장소가 없습니다.</p>
-                <a class="ku-text-link" href="/project/<%= project._id %>/edit">저장소 연결하기</a>
-            <% } %>
-        </section>
-        <dl class="ku-project-dates">
-            <div><dt>작성일</dt><dd><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
-            <div><dt>최종 수정</dt><dd><%= new Date(project.updated_at || project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
-        </dl>
-        <details class="ku-danger-zone">
-            <summary>프로젝트 삭제</summary>
-            <p>프로젝트와 그 안의 작업 및 첨부 사진이 함께 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
-            <form action="/project/<%= project._id %>" method="post">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                <input type="hidden" name="_method" value="DELETE" />
-                <button class="btn-outline theme-danger btn-sm" type="submit">삭제 확인</button>
-            </form>
-        </details>
-    </aside>
+    <section class="ku-panel ku-overview">
+      <h2>저장소</h2>
+      <% if (project.git_repo) { %>
+        <a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>"
+          target="_blank" rel="noopener noreferrer">
+          <span class="fg-primary text-decoration-underline"><%= project.git_repo %></span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      <% } else { %>
+        <p class="fg-secondary mb-0">등록한 저장소가 없습니다.</p>
+        <a class="ku-text-link d-inline-block mt-3 py-4 md:py-0 rounded-2"
+          href="/project/<%= project._id %>/edit">저장소 연결하기</a>
+      <% } %>
+    </section>
+    <dl class="ku-project-dates">
+      <div><dt>작성일</dt><dd><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
+      <div><dt>최종 수정</dt><dd><%= new Date(project.updated_at || project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
+    </dl>
+    <details class="ku-danger-zone">
+      <summary class="py-4 md:py-0 rounded-2">프로젝트 삭제</summary>
+      <p>프로젝트와 그 안의 작업 및 첨부 사진이 함께 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
+      <form action="/project/<%= project._id %>" method="post">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="_method" value="DELETE" />
+        <button class="btn-outline theme-danger btn-sm py-4 md:py-1"
+          type="submit">삭제 확인</button>
+      </form>
+    </details>
+  </aside>
 </div>
-<a class="ku-back-link" href="/projects">← 목록으로</a>
+<a class="ku-back-link py-4 md:py-0 rounded-2" href="/projects">← 목록으로</a>
 <%- include('../partials/footer') %>

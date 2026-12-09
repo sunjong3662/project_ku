@@ -237,7 +237,10 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.ok(animated.includes('referrerpolicy="no-referrer"'));
     assert.ok(animated.includes("User A님"));
     assert.match(animated, /<button[^>]+id="accountMenuButton"[^>]+data-bs-toggle="menu"[^>]+aria-expanded="false"/);
-    const menu = animated.match(/<form action="\/logout" method="post" class="menu ku-account-menu"[^>]*>([\s\S]*?)<\/form>/)?.[1];
+    const menu = animated.match(
+      /<form action="\/logout" method="post"[^>]*\bid="accountMenu"[^>]*>([\s\S]*?)<\/form>/
+    )?.[1];
+
     assert.ok(menu);
     assert.match(menu, /<a[^>]+href="\/profile"[^>]*>내 프로필<\/a>/);
     assert.ok(menu.includes(`name="_csrf" value="${auth.csrf}"`));

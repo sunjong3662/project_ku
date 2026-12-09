@@ -256,7 +256,7 @@ describe("Task HTTP routes", () => {
     const partial = await response.text();
     assert.ok(!partial.includes("<form"));
     assert.ok(partial.includes('<ul id="commits" class="list-group"'));
-    assert.ok(partial.includes('<li class="font-monospace list-group-item">'));
+    assert.match(partial, /<li class="[^"]*\blist-group-item\b[^"]*\bd-flex\b/);
     assert.ok(partial.includes(`id="commit-${sha}" value="${sha}"`));
     assert.ok(partial.includes(`for="commit-${sha}">1111111: Fix &lt;layout&gt;</label>`));
 

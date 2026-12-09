@@ -2,14 +2,19 @@
   <% if (branch) { %>
     <% const available = commits.filter(commit =>
       !task.commits?.some(saved => saved.startsWith(commit.sha + ': '))); %>
+
     <% if (available.length) { %>
-      <p class="form-text mb-1" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
+      <p class="form-text mb-3" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
       <ul id="commits" class="list-group" aria-labelledby="commit-help">
         <% available.forEach(commit => { %>
-          <li class="font-monospace list-group-item">
-            <input class="check me-1" type="checkbox" name="commits"
+          <% const shortSha = commit.sha.slice(0, 7); %>
+          <% const label = shortSha + ': ' + commit.commit.message; %>
+          <li class="list-group-item d-flex align-items-start gap-3 py-4">
+            <input class="check border-inverse border-opacity-50 z-2"
+              type="checkbox" name="commits"
               id="commit-<%= commit.sha %>" value="<%= commit.sha %>">
-            <label class="text-break" for="commit-<%= commit.sha %>"><%= commit.sha.slice(0, 7) %>: <%= commit.commit.message %></label>
+            <label class="stretched-link font-monospace fs-sm min-w-0 text-break"
+              for="commit-<%= commit.sha %>"><%= label %></label>
           </li>
         <% }) %>
       </ul>

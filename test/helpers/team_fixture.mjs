@@ -150,7 +150,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
   app.set("views", fileURLToPath(new URL("../../views", import.meta.url)));
   app.use("/vendor/bootstrap", express.static(fileURLToPath(new URL("../../node_modules/bootstrap/dist", import.meta.url))));
   for (const dir of ["css", "js", "images", "vendor"]) app.use("/" + dir, express.static(fileURLToPath(new URL("../../public/" + dir, import.meta.url))));
-  app.use(express.urlencoded({ extended: false, limit: "16kb" })); app.use(express.json({ limit: "16kb" }));
+  app.use(express.urlencoded({ extended: false, limit: "64kb" })); app.use(express.json({ limit: "64kb" }));
   app.use((req, res, next) => { res.locals.currentUser = null; res.locals.csrfToken = ""; next(); });
   app.use(session({ name: "ku.team.fixture.sid", secret: "isolated-team-fixture-only",
     resave: false, saveUninitialized: false }));

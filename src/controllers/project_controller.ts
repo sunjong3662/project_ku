@@ -5,20 +5,25 @@ import Task from "../models/task_model.js";
 import Scrum from "../models/scrum_model.js";
 import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
 import { notifyProject } from "../module/project_events.js";
+import { projectFieldInputs, projectFieldLimits, projectFieldTypes, readProjectFields } from "../module/project_fields.js";
+import type { ProjectField } from "../module/project_fields.js";
 import {
   getCommits, getRepositories, GitHubApiError, isGitHubRepository,
 } from "../module/github_module.js";
 
-function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
+function readProjectForm(body: Record<string, unknown>, currentRepo = "", currentFields: readonly ProjectField[] = []) {
   const input = body.git_repo;
   const url = body.git_repo_url;
+  const custom = readProjectFields(body, currentFields);
   const values = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     description: typeof body.description === "string" ? body.description.trim() : "",
     git_repo: typeof input === "string" ? input.trim() : currentRepo,
     git_repo_url: typeof url === "string" ? url.trim() : "",
+    custom_fields: custom.values,
   };
   const errors: Record<string, string> = {};
+  if (custom.error) errors.custom_fields = custom.error;
   if (typeof body.title !== "string" || !values.title || values.title.length > 100) {
     errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
@@ -41,7 +46,7 @@ function readProjectForm(body: Record<string, unknown>, currentRepo = "") {
     ? manualRepo : values.git_repo;
   return {
     values, errors,
-    fields: { title: values.title, description: values.description, git_repo: repo },
+    fields: { title: values.title, description: values.description, git_repo: repo, custom_fields: custom.fields },
   };
 }
 
@@ -87,7 +92,7 @@ async function renderForm(
   return res.status(error ? 400 : 200).render("projects/form", {
     title: project ? "프로젝트 수정" : "새 프로젝트",
     mode: project ? "edit" : "create",
-    project, values, errors, error, repos, repoNotice,
+    project, values, errors, error, repos, repoNotice, fieldTypes: projectFieldTypes, fieldLimits: projectFieldLimits,
   });
 }
 
@@ -121,7 +126,7 @@ export async function getProjects(req: Request, res: Response) {
 }
 
 export function newProject(req: Request, res: Response) {
-  return renderForm(req, res, null, { title: "", description: "", git_repo: "", git_repo_url: "" });
+  return renderForm(req, res, null, { title: "", description: "", git_repo: "", git_repo_url: "", custom_fields: [] });
 }
 
 export async function createProject(req: Request, res: Response) {
@@ -152,7 +157,7 @@ export async function editProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
   return renderForm(req, res, project, {
-    ...project, git_repo: projectRepository(project), git_repo_url: "",
+    ...project, git_repo: projectRepository(project), git_repo_url: "", custom_fields: projectFieldInputs(project.custom_fields || []),
   });
 }
 
@@ -160,11 +165,14 @@ export async function updateProject(req: Request, res: Response) {
   const project = await findOwnedProject(req);
   if (!project) return projectNotFound(res);
 
-  const { values, errors, fields } = readProjectForm(req.body ?? {}, projectRepository(project));
+  const { values, errors, fields } = readProjectForm(req.body ?? {}, projectRepository(project), project.custom_fields || []);
   if (Object.keys(errors).length) return renderForm(req, res, project, values, errors);
+  const changes: Partial<typeof fields> = { ...fields };
+  if (!["custom_fields", "custom_fields_present", "custom_label", "custom_type", "custom_value"]
+    .some(key => Object.hasOwn(req.body ?? {}, key))) delete changes.custom_fields;
   const updated = await Project.findOneAndUpdate(
     { _id: project._id, owner_id: req.session.userId! },
-    { $set: fields, $unset: { git_repo_url: 1 } },
+    { $set: changes, $unset: { git_repo_url: 1 } },
     { runValidators: true },
   );
   if (!updated) return projectNotFound(res);

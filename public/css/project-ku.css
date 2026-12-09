@@ -121,6 +121,26 @@ button, input, select, textarea { font: inherit; }
 .ku-task-empty { padding: 3rem 1.5rem; text-align: center; font-size: .875rem; }
 .ku-back-link { display: inline-block; margin-top: 1.5rem; color: var(--ku-muted); font-size: .875rem; text-decoration: none; }
 .ku-character-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ku-custom-fields { min-width: 0; padding: 1.5rem 0 0; border: 0; border-top: 1px solid var(--ku-line); }
+.ku-custom-fields > legend { float: none; width: auto; margin: 0 0 .5rem; font-size: 1rem; font-weight: 600; }
+.ku-custom-fields > .ku-field-help { margin-bottom: 1rem; }
+.ku-custom-field-list { display: grid; gap: 1rem; }
+.ku-custom-field-row { min-width: 0; padding: 1rem; border: 1px solid var(--ku-line); border-radius: .5rem; }
+.ku-custom-field-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.ku-custom-field-header h3 { margin: 0; color: var(--ku-muted); font-size: .8125rem; font-weight: 550; }
+.ku-custom-field-header button[hidden], .ku-custom-field-actions button[hidden] { display: none; }
+.ku-custom-field-meta { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: 1rem; }
+.ku-custom-field-row .form-field { min-width: 0; margin: 0; }
+.ku-custom-field-row label { font-size: .8125rem; }
+.ku-custom-field-row .form-control { min-width: 0; width: 100%; max-width: 100%; }
+.ku-custom-field-row .ku-custom-field-value { margin-top: 1rem; }
+.ku-custom-field-actions { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
+.ku-project-fields { padding: 1.25rem; margin-bottom: 1.5rem; }
+.ku-project-fields h2 { margin-bottom: 1rem; font-size: 1rem; }
+.ku-project-field-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: 0; }
+.ku-project-field-values > div { min-width: 0; }
+.ku-project-field-values dt { color: var(--ku-muted); font-size: .8125rem; font-weight: 400; overflow-wrap: anywhere; }
+.ku-project-field-values dd { margin: .25rem 0 0; font-size: .9375rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ku-task-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .ku-task-fields .form-field { min-width: 0; margin: 0; }
 .ku-task-field-wide { grid-column: 1 / -1; }
@@ -252,6 +272,7 @@ details > summary { cursor: pointer; }
     .ku-project-mark { width: 2rem; height: 2rem; }
     .ku-project-meta { padding: 0 1rem 1.25rem 3.75rem; flex-direction: column; align-items: flex-start; }
     .ku-project-aside { grid-template-columns: minmax(0, 1fr); }
+    .ku-custom-field-meta, .ku-project-field-values { grid-template-columns: minmax(0, 1fr); }
     .ku-task-fields { grid-template-columns: minmax(0, 1fr); }
     .ku-panel-heading { padding-inline: 1rem; }
     .ku-task-row { padding: 1.25rem 1rem; gap: .625rem; }

@@ -35,8 +35,8 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-app.use(express.urlencoded({ extended: false, limit: "16kb" }));
-app.use(express.json({ limit: "16kb" }));
+app.use(express.urlencoded({ extended: false, limit: "64kb" }));
+app.use(express.json({ limit: "64kb" }));
 
 (async () => {
   const sessionSecret = process.env.SESSION_SECRET;

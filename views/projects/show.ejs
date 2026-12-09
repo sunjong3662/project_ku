@@ -22,6 +22,7 @@
 <% if (notice) { %>
     <div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
+<div data-live-region="projectFields"><%- include('../partials/project_fields', { project }) %></div>
 <div class="ku-detail-layout">
     <section class="ku-panel" aria-labelledby="taskListTitle">
         <div class="ku-panel-heading">

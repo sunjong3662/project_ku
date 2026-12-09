@@ -14,7 +14,7 @@
                                             <div class="alert theme-danger" role="alert" id="projectFormErrors" tabindex="-1">
                                                 <p class="mb-3">입력 내용을 확인해주세요.</p>
                                                 <ul class="mb-0">
-                                                    <% const fieldIds = { title: 'projectTitle', description: 'projectDescription', git_repo: 'git_repo', git_repo_url: 'projectRepository' }; %>
+                                                    <% const fieldIds = { title: 'projectTitle', description: 'projectDescription', git_repo: 'git_repo', git_repo_url: 'projectRepository', custom_fields: 'projectCustomFields' }; %>
                                                     <% Object.entries(errors).forEach(([field, message]) => { %>
                                                         <li><a class="alert-link" href="#<%= fieldIds[field] %>"><%= message %></a></li>
                                                     <% }); %>
@@ -68,6 +68,26 @@
                                             </div>
                                             <% if (errors.git_repo_url) { %><p class="invalid-feedback d-block mb-0" id="repositoryError"><%= errors.git_repo_url %></p><% } %>
                                             <p class="form-text mb-7" id="repositoryHelp">주소를 직접 입력하면 선택한 저장소 대신 그 주소를 사용합니다.</p>
+                                            <fieldset class="ku-custom-fields mb-7" id="projectCustomFields" tabindex="-1" data-project-fields data-limit="<%= fieldLimits.count %>" aria-describedby="customFieldsHelp<%= errors.custom_fields ? ' customFieldsError' : '' %>">
+                                                <legend>추가 항목 (선택)</legend>
+                                                <p class="ku-field-help" id="customFieldsHelp">프로젝트에 필요한 정보를 이름·자료형·값으로 추가하세요. 최대 <%= fieldLimits.count %>개이며, 값은 나중에 입력해도 됩니다.</p>
+                                                <% if (errors.custom_fields) { %><p class="ku-field-error" id="customFieldsError"><%= errors.custom_fields %></p><% } %>
+                                                <input type="hidden" name="custom_fields_present" value="1" />
+                                                <div class="ku-custom-field-list" data-custom-field-list>
+                                                    <% const customFields = values.custom_fields?.length ? values.custom_fields : [{ label: '', type: 'string', value: '' }]; %>
+                                                    <% customFields.forEach((field, index) => { %>
+                                                        <%- include('../partials/project_field_inputs', { field, index, fieldTypes, fieldLimits, hasFieldError: !!errors.custom_fields }) %>
+                                                    <% }); %>
+                                                </div>
+                                                <div class="ku-custom-field-actions">
+                                                    <button class="btn-outline theme-secondary btn-sm" type="button" data-add-custom-field hidden>항목 추가</button>
+                                                    <span class="ku-field-help" data-custom-field-count role="status" aria-live="polite"></span>
+                                                </div>
+                                                <noscript><p class="ku-field-help">추가 항목을 더 만들거나 지우려면 JavaScript를 켜주세요. 이름과 값을 모두 비우면 저장할 때 제외됩니다.</p></noscript>
+                                                <template data-custom-field-template>
+                                                    <%- include('../partials/project_field_inputs', { field: { label: '', type: 'string', value: '' }, index: 'new', fieldTypes, fieldLimits, hasFieldError: false }) %>
+                                                </template>
+                                            </fieldset>
                                             <div class="d-flex align-items-center gap-3 flex-wrap">
                                                 <button class="btn-solid theme-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
                                                 <a class="btn-outline theme-secondary" href="<%= mode === 'edit' ? '/project/' + project._id : '/projects' %>">취소</a>

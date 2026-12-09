@@ -70,7 +70,7 @@ if (live && 'EventSource' in window) {
     }
 
     function applySnapshot(data) {
-        for (const key of ['taskList', 'progress', 'scrumList', 'members', 'taskDetails']) {
+        for (const key of ['taskList', 'progress', 'scrumList', 'members', 'taskDetails', 'projectFields']) {
             const region = document.querySelector(`[data-live-region="${key}"]`);
             if (region && typeof data[key] === 'string') replaceRegion(region, data[key]);
         }

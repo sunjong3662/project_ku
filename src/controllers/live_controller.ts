@@ -98,12 +98,13 @@ export async function getProjectLive(req: Request, res: Response) {
   const assignedTasks = tasks.map(task => ({ ...task,
     assigneeName: people.find(person => person.id === String(task.assignee_id))?.name || "미지정" }));
   const assigneeName = people.find(person => person.id === String(task?.assignee_id))?.name || "미지정";
-  const [taskList, progress, scrumList, members, taskDetails] = await Promise.all([
+  const [taskList, progress, scrumList, members, taskDetails, projectFields] = await Promise.all([
     renderPart(res, "partials/task_list", { tasks: assignedTasks }),
     renderPart(res, "partials/project_progress", { tasks }),
     renderPart(res, "partials/scrum_records", { rows, project }),
     renderPart(res, "partials/member_list", { people, project, isOwner: res.locals.isOwner }),
     task ? renderPart(res, "partials/task_details", { task, assigneeName }) : "",
+    renderPart(res, "partials/project_fields", { project }),
   ]);
   const completed = tasks.filter(task => task.is_done).length;
   if (!await hasLiveAccess(req, String(project._id), userId)) {
@@ -111,7 +112,7 @@ export async function getProjectLive(req: Request, res: Response) {
   }
   return res.json({ projectTitle: project.title, people: people.map(({ id, name, owner }) => ({ id, name, owner })),
     total: tasks.length, completed, percent: tasks.length ? Math.round(completed / tasks.length * 100) : 0,
-    scrumCount: rows.length, taskList, progress, scrumList, members, taskDetails,
+    scrumCount: rows.length, taskList, progress, scrumList, members, taskDetails, projectFields,
     task: task ? { id: String(task._id), title: task.title, done: task.is_done, version: task.__v ?? 0 } : null,
     scrum: record ? { version: record.__v ?? 0 } : null,
   });

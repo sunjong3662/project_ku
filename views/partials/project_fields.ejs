@@ -1,0 +1,13 @@
+<% const customFields = project.custom_fields || []; %>
+<% if (customFields.length) { %>
+<section class="ku-panel ku-project-fields" aria-labelledby="projectFieldsTitle">
+    <h2 id="projectFieldsTitle">추가 정보</h2>
+    <dl class="ku-project-field-values">
+        <% customFields.forEach(field => { %>
+            <% const empty = field.value === null || field.value === undefined || field.value === ''; %>
+            <% const value = empty ? '미입력' : field.type === 'boolean' ? (field.value ? '참' : '거짓') : field.type === 'date' ? new Date(field.value).toISOString().slice(0, 10) : String(field.value); %>
+            <div><dt><%= field.label %></dt><dd class="<%= empty ? 'fg-secondary' : '' %>"><%= value %></dd></div>
+        <% }); %>
+    </dl>
+</section>
+<% } %>

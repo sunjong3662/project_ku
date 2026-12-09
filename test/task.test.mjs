@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -13,6 +15,11 @@ const bob = "507f1f77bcf86cd799439012";
 const projectId = "507f1f77bcf86cd799439013";
 const taskId = "507f1f77bcf86cd799439014";
 const sha = "1".repeat(40);
+const savedCommit = sha + ": Fix <layout>";
+const gif = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64",
+);
+
 const csrf = "task-test-csrf";
 let project, tasks, server, baseUrl, writes, providerCalls;
 let restore;
@@ -54,6 +61,21 @@ async function login(id) {
   return res.headers.getSetCookie()[0].split(";", 1)[0];
 }
 
+function updateTask(cookie, fields) {
+  return request(`/task/${taskId}`, {
+    cookie,
+    method: "PUT",
+    form: { _csrf: csrf, ...fields },
+  });
+
+}
+
+async function taskDetail(cookie) {
+  const detail = await request(`/task/${taskId}`, { cookie });
+  assert.equal(detail.status, 200);
+  return detail.text();
+}
+
 describe("Task HTTP routes", () => {
   beforeEach(async () => {
     restore = [];
@@ -88,6 +110,7 @@ describe("Task HTTP routes", () => {
     mock(Task, "find", ({ project_id }) => ({
       select(fields) {
         assert.ok(fields.split(" ").includes("scrum_week"));
+        assert.ok(fields.split(" ").includes("completion_deadline"));
         return {
           sort(order) {
             assert.deepEqual(Object.entries(order), [
@@ -105,7 +128,15 @@ describe("Task HTTP routes", () => {
 
       },
     }));
-    mock(Task, "findById", async (id) => tasks.get(String(id)));
+    mock(Task, "findById", async id => {
+      const task = tasks.get(String(id));
+      if (!task) return null;
+      return {
+        ...task,
+        photo: task.photo && { contentType: task.photo.contentType },
+        attachment: task.attachment && { filename: task.attachment.filename },
+      };
+    });
     mock(Task, "exists", filter => ({
       session: async session => {
         if (session) {
@@ -125,9 +156,11 @@ describe("Task HTTP routes", () => {
     }));
 
     mock(Task, "findOne", (filter) => ({ select: async (fields) => {
-        assert.equal(fields, "+photo.data");
+        assert.ok(["+photo.data", "+attachment.data"].includes(fields));
         const task = tasks.get(String(filter._id));
-        return task?.project_id === filter.project_id ? task : null;
+        if (task?.project_id !== filter.project_id) return null;
+        return fields === "+attachment.data" ? { attachment: task.attachment }
+          : { photo: task.photo, photo_url: task.photo_url };
       } }));
     mock(Task, "findOneAndUpdate", async (filter, update, options) => {
       const task = tasks.get(String(filter._id));
@@ -205,7 +238,7 @@ describe("Task HTTP routes", () => {
       ["GET", `/project/${projectId}/task`],
       ["POST", `/project/${projectId}/task`],
       ["GET", `/task/${taskId}`], ["GET", `/task/${taskId}/edit`],
-      ["GET", `/task/${taskId}/photo`],
+      ["GET", `/task/${taskId}/photo`], ["GET", `/task/${taskId}/attachment`],
       ["POST", `/task/${taskId}?_method=PUT`],
       ["POST", `/task/${taskId}?_method=DELETE`],
     ]) {
@@ -329,6 +362,7 @@ describe("Task HTTP routes", () => {
       _csrf: csrf, version: "0", title: "Done", memo: "memo", status: "done",
       editCommits: "1", commits: sha, branch: "main",
     })) finish.set(key, value);
+    finish.set("photo", new Blob([gif], { type: "image/gif" }), "screen.gif");
     const response = await request(`/task/${taskId}?_method=PUT`, {
       cookie, method: "POST", body: finish,
     });
@@ -354,6 +388,233 @@ describe("Task HTTP routes", () => {
     assert.equal(deleted.status, 303);
     assert.equal(tasks.size, 0);
   });
+
+  it("accepts completion before or exactly at the deadline without a memo",
+    async t => {
+      const cookie = await login(alice);
+      const deadline = Date.parse("2026-12-10T00:00:00+09:00");
+      t.mock.timers.enable({ apis: ["Date"], now: deadline - 1 });
+      for (const now of [deadline - 1, deadline]) {
+        t.mock.timers.setTime(now);
+        const task = seed({
+          deadline: new Date(deadline),
+          photo: { contentType: "image/gif" },
+          commits: [savedCommit],
+        });
+
+        const response = await updateTask(cookie, { status: "done" });
+        assert.equal(response.status, 303);
+        assert.equal(task.complete_date.getTime(), now);
+        assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+      }
+    },
+  );
+
+  it("requires a commit or file in addition to the screenshot", async () => {
+    const cookie = await login(alice);
+    const task = seed({
+      commits: [savedCommit],
+      photo: { contentType: "image/gif" },
+      deadline: new Date(Date.now() + 60_000),
+    });
+
+    const removeCommits = { editCommits: "1" };
+    assert.equal((await updateTask(cookie, {
+      ...removeCommits,
+      status: "done",
+    })).status, 400);
+
+    assert.deepEqual(task.commits, [savedCommit]);
+    assert.equal(writes, 0);
+    const kept = await updateTask(cookie, {
+      ...removeCommits,
+      status: "done",
+      keptCommits: "0",
+    });
+
+    assert.equal(kept.status, 303);
+    assert.equal((await updateTask(cookie, removeCommits)).status, 400);
+    assert.equal(task.is_done, true);
+    assert.deepEqual(task.commits, [savedCommit]);
+    assert.equal(writes, 1);
+    const reopen = await updateTask(cookie, {
+      ...removeCommits,
+      status: "pending",
+    });
+
+    assert.equal(reopen.status, 303);
+    assert.equal(task.is_done, false);
+    assert.deepEqual(task.commits, []);
+  });
+
+  it("allows pending drafts but rejects completion without a screenshot",
+    async () => {
+      const cookie = await login(alice);
+      const task = seed({ deadline: new Date(Date.now() + 60_000) });
+      const missing = await request(`/task/${taskId}/attachment`, { cookie });
+      assert.equal(missing.status, 404);
+      const done = { status: "done" };
+      assert.equal((await updateTask(cookie, done)).status, 400);
+      const commit = { branch: "main", commits: sha };
+      assert.equal((await updateTask(cookie, { ...done, ...commit })).status, 400);
+      assert.equal(writes, 0);
+
+      const file = new FormData();
+      file.set("_csrf", csrf);
+      file.set("attachment", new Blob(["draft"]), "notes.txt");
+      const draft = await request(`/task/${taskId}?_method=PUT`, {
+        cookie,
+        method: "POST",
+        body: file,
+      });
+
+      assert.equal(draft.status, 303);
+      assert.equal(task.attachment.filename, "notes.txt");
+      assert.equal(task.is_done, false);
+      assert.equal((await updateTask(cookie, done)).status, 400);
+      assert.equal((await updateTask(cookie, { ...done, ...commit })).status, 400);
+      assert.equal(task.complete_date, undefined);
+      assert.deepEqual(task.commits, []);
+      assert.equal(writes, 1);
+    },
+  );
+
+  it("counts a legacy photo only when the stored upload is an image", async t => {
+    const cookie = await login(alice);
+    const task = seed({
+      memo: "작업 결과",
+      commits: [savedCommit],
+      photo_url: "/uploads/undefined",
+    });
+
+    const done = { status: "done" };
+    assert.equal((await updateTask(cookie, done)).status, 400);
+    const name = randomBytes(5).toString("hex") + ".gif";
+    const dir = new URL("../public/uploads/", import.meta.url);
+    const path = new URL(name, dir);
+    task.photo_url = "/uploads/" + name;
+    assert.equal((await updateTask(cookie, done)).status, 400);
+
+    await mkdir(dir, { recursive: true });
+    await writeFile(path, "not an image", { flag: "wx" });
+    t.after(() => unlink(path));
+    assert.equal((await updateTask(cookie, done)).status, 400);
+    assert.equal(writes, 0);
+
+    await writeFile(path, gif);
+    assert.equal((await updateTask(cookie, done)).status, 303);
+    assert.equal(task.is_done, true);
+    assert.deepEqual(task.commits, [savedCommit]);
+  });
+
+  it("requires a nonblank memo for late completion and keeps its deadline",
+    async t => {
+      const cookie = await login(alice);
+      const deadline = Date.parse("2026-12-10T00:00:00+09:00");
+      const nextDeadline = "2026-12-11T00:00";
+      t.mock.timers.enable({ apis: ["Date"], now: deadline + 1 });
+      const task = seed({
+        deadline: new Date(deadline),
+        photo: { contentType: "image/gif" },
+      });
+      for (const fields of [{}, { memo: "  \t" }, { deadline: nextDeadline }]) {
+        const denied = await updateTask(cookie, { status: "done", ...fields });
+        assert.equal(denied.status, 400);
+        assert.match(await denied.text(), /메모/);
+      }
+
+      assert.equal(writes, 0);
+      assert.equal(task.is_done, false);
+      assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+
+      const noEvidence = await updateTask(cookie, {
+        status: "done",
+        memo: "보완 완료",
+      });
+
+      assert.equal(noEvidence.status, 400);
+      assert.match(await noEvidence.text(), /커밋/);
+      assert.equal(writes, 0);
+      const finish = await updateTask(cookie, {
+        status: "done",
+        memo: "보완 완료",
+        commits: sha,
+        branch: "main",
+      });
+
+      assert.equal(finish.status, 303);
+      assert.equal(task.complete_date.getTime(), deadline + 1);
+      assert.equal(task.completion_deadline.getTime(), deadline);
+      assert.match(await taskDetail(cookie), /마감 후 완료/);
+
+      const extend = await updateTask(cookie, { deadline: nextDeadline });
+      assert.equal(extend.status, 303);
+      assert.equal(task.completion_deadline.getTime(), deadline);
+      assert.equal((await updateTask(cookie, { memo: " " })).status, 400);
+      assert.match(await taskDetail(cookie), /마감 후 완료/);
+      const list = await request(`/project/${projectId}/tasks`, { cookie });
+      assert.equal(list.status, 200);
+      assert.match(await list.text(), /마감 후 완료/);
+
+      const reopen = await updateTask(cookie, { status: "pending", memo: "" });
+      assert.equal(reopen.status, 303);
+      assert.equal(task.complete_date, undefined);
+      assert.equal(task.completion_deadline, undefined);
+      assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+
+      t.mock.timers.setTime(deadline + 2);
+      assert.equal((await updateTask(cookie, { status: "done" })).status, 303);
+      assert.equal(task.complete_date.getTime(), deadline + 2);
+      assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+    },
+  );
+
+  it("checks a shortened deadline and accepts a previously saved memo",
+    async t => {
+      const cookie = await login(alice);
+      const now = Date.parse("2026-12-10T09:00:00+09:00");
+      t.mock.timers.enable({ apis: ["Date"], now });
+      const task = seed({
+        deadline: new Date(now + 60_000),
+        photo: { contentType: "image/png" },
+        commits: [savedCommit],
+      });
+
+      const fields = {
+        status: "done",
+        deadline: "2026-12-10T08:59",
+      };
+
+      assert.equal((await updateTask(cookie, fields)).status, 400);
+      assert.equal((await updateTask(cookie, { memo: "작업 결과" })).status, 303);
+      assert.equal((await updateTask(cookie, fields)).status, 303);
+      assert.equal(task.memo, "작업 결과");
+      assert.equal(task.completion_deadline.getTime(), now - 60_000);
+      assert.match(await taskDetail(cookie), /마감 후 완료/);
+    },
+  );
+
+  it("uses recorded completion dates on legacy tasks without a snapshot",
+    async () => {
+      const cookie = await login(alice);
+      const task = seed({
+        is_done: true,
+        commits: [savedCommit],
+        photo: { contentType: "image/gif" },
+      });
+
+      assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+      task.complete_date = new Date(task.deadline.getTime() + 1);
+      assert.match(await taskDetail(cookie), /마감 후 완료/);
+      const response = await updateTask(cookie, {
+        deadline: "2027-01-01T00:00",
+        memo: "기존 완료 기록",
+      });
+
+      assert.equal(response.status, 303);
+      assert.match(await taskDetail(cookie), /마감 후 완료/);
+    },
+  );
 
   it("keeps the last task in each project week", async () => {
     const cookie = await login(alice);
@@ -477,35 +738,67 @@ describe("Task HTTP routes", () => {
     assert.match(await empty.text(), /추가할 커밋이 없습니다/);
   });
 
-  it("keeps a verified attachment through edits and serves it only to its owner", async () => {
+  it("completes with two files, preserves them across edits and serves the owner", async () => {
     const cookie = await login(alice);
-    const task = seed();
-    const image = Buffer.from(
-      "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64",
-    );
+    const task = seed({ commits: [savedCommit] });
     const photo = new FormData();
     photo.set("_csrf", csrf);
-    photo.set("photo", new Blob([image], { type: "image/gif" }), "sample.gif");
+    photo.set("status", "done");
+    photo.set("memo", "작업 결과");
+    photo.set("editCommits", "1");
+    photo.set("photo", new Blob([gif], { type: "image/gif" }), "sample.gif");
+    photo.set("attachment", new Blob(["original notes"]), "notes.txt");
     const save = await request(`/task/${taskId}?_method=PUT`, {
       cookie, method: "POST", body: photo,
     });
     assert.equal(save.status, 303);
     assert.equal(task.photo.contentType, "image/gif");
-    assert.equal(task.is_done, false);
+    assert.equal(task.attachment.filename, "notes.txt");
+    assert.deepEqual(task.commits, []);
+    assert.equal(task.is_done, true);
+    const completedAt = task.complete_date;
     const edit = await request(`/task/${taskId}`, {
       cookie, method: "PUT", form: { _csrf: csrf, version: "1", memo: "edit" },
     });
     assert.equal(edit.status, 303);
-    assert.equal(task.is_done, false);
-    assert.equal(task.complete_date, undefined);
+    assert.equal(task.is_done, true);
+    assert.equal(task.complete_date, completedAt);
     const response = await request(`/task/${taskId}/photo`, { cookie });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/gif");
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), image);
-    const denied = await request(`/task/${taskId}/photo`, {
-      cookie: await login(bob),
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), gif);
+
+    const attachmentUrl = `/task/${taskId}/attachment`;
+    const html = await taskDetail(cookie);
+    assert.ok(html.includes(attachmentUrl));
+    assert.match(html, /notes\.txt/);
+    const download = await request(attachmentUrl, { cookie });
+    assert.equal(download.status, 200);
+    assert.match(download.headers.get("content-disposition"), /^attachment;.*notes\.txt/i);
+    assert.equal(download.headers.get("content-type"), "application/octet-stream");
+    assert.equal(await download.text(), "original notes");
+
+    const replacement = new FormData();
+    replacement.set("_csrf", csrf);
+    replacement.set("attachment", new Blob(["updated notes"]), "new.txt");
+    replacement.set("version", "0");
+    const replace = () => request(`/task/${taskId}?_method=PUT`, {
+      cookie,
+      method: "POST",
+      body: replacement,
     });
-    assert.equal(denied.status, 404);
+
+    assert.equal((await replace()).status, 409);
+    assert.equal(task.attachment.filename, "notes.txt");
+    replacement.set("version", String(task.__v));
+    assert.equal((await replace()).status, 303);
+    assert.equal(task.attachment.filename, "new.txt");
+    assert.equal(task.complete_date, completedAt);
+    assert.equal(await (await request(attachmentUrl, { cookie })).text(), "updated notes");
+    const otherCookie = await login(bob);
+    for (const url of [`/task/${taskId}/photo`, attachmentUrl]) {
+      assert.equal((await request(url, { cookie: otherCookie })).status, 404);
+    }
   });
 
   it("rejects invalid fields, unlisted commits and invalid IDs without a write", async () => {

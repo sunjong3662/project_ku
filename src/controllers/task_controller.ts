@@ -1,12 +1,16 @@
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import Project, { projectRepository } from "../models/project_model.js";
-import Task from "../models/task_model.js";
+import Task, { taskCompletion } from "../models/task_model.js";
 import {
   getBranches, getCommits, GitHubApiError,
 } from "../module/github_module.js";
 import {
-  readUploadedPhoto, sendTaskPhoto,
+  hasTaskPhoto,
+  readUploadedAttachment,
+  readUploadedPhoto,
+  sendTaskAttachment,
+  sendTaskPhoto,
 } from "../middlewares/upload_middleware.js";
 
 type TaskRequest = Request<{ id: string }>;
@@ -76,7 +80,7 @@ function readDeadline(value: unknown) {
 export async function getTasks(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
   const tasks = await Task.find({ project_id: projectId })
-    .select("title deadline complete_date is_done scrum_week")
+    .select("title deadline complete_date completion_deadline is_done scrum_week")
     .sort({
       scrum_week: 1,
       deadline: 1,
@@ -96,6 +100,7 @@ export async function getTasks(req: TaskRequest, res: TaskResponse) {
     title: "전체 작업",
     project_id: projectId,
     taskGroups,
+    taskCompletion,
     notice: req.query.deleted === "1" ? "작업을 삭제했습니다." : "",
   });
 
@@ -161,10 +166,14 @@ async function canDeleteTask(
 
 export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
+  const completion = taskCompletion(task);
   const canDelete = await canDeleteTask(task);
   return res.render("tasks/task", {
     title: task.title,
     task,
+    hasPhoto: await hasTaskPhoto(task.photo, task.photo_url),
+    completedLate: completion?.late ?? false,
+    completionDeadline: completion?.deadline ?? null,
     notice: "",
     deleteRestriction: canDelete ? "" : lastWeeklyTaskMessage,
   });
@@ -177,6 +186,16 @@ export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
   }).select("+photo.data");
   if (!task) return notFound(res);
   return sendTaskPhoto(res, task.photo, task.photo_url);
+}
+
+export async function getTaskAttachment(req: TaskRequest, res: TaskResponse) {
+  const task = await Task.findOne({
+    _id: req.params.id,
+    project_id: res.locals.project._id,
+  }).select("+attachment.data");
+
+  if (!task) return notFound(res);
+  return sendTaskAttachment(res, task.attachment);
 }
 
 export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
@@ -210,6 +229,8 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
   if (req.xhr) return res.render("partials/task_commit_options", options);
   return res.render("tasks/form", {
     ...options, title: "작업 수정", branches,
+    hasSavedPhoto: await hasTaskPhoto(task.photo, task.photo_url),
+    completedLate: taskCompletion(task)?.late ?? false,
     deadline: new Date(task.deadline.getTime() + 9 * 3600_000)
       .toISOString().slice(0, 16),
   });
@@ -246,6 +267,12 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
     return conflict();
   }
 
+  const done = status === "done";
+  const completion = taskCompletion(task, done, deadline);
+  if (completion?.late && !memo.trim()) {
+    return invalidForm(res, "마감 후 완료한 작업에는 메모를 입력해주세요.");
+  }
+
   const storedCommits = task.commits ?? [];
   const selected = readSelection(body.commits);
   const kept = readSelection(body.keptCommits);
@@ -278,17 +305,42 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
   }
   if (commits.length > 100) return invalidForm(res, "커밋은 최대 100개까지 선택해주세요.");
 
-  const done = status === "done";
-  const photo = req.file ? readUploadedPhoto(req.file) : undefined;
+  const files = Array.isArray(req.files) ? undefined : req.files;
+  const photoFile = files?.photo?.[0];
+  const attachmentFile = files?.attachment?.[0];
+  const photo = photoFile && readUploadedPhoto(photoFile);
+  const attachment = attachmentFile && readUploadedAttachment(attachmentFile);
+  if (done) {
+    if (!photo && !await hasTaskPhoto(task.photo, task.photo_url)) {
+      return invalidForm(res, "작업을 완료하려면 스크린샷을 첨부해주세요.");
+    }
+    if (!commits.length && !attachment && !task.attachment?.filename) {
+      return invalidForm(res, "스크린샷과 함께 커밋을 선택하거나 파일을 첨부해주세요.");
+    }
+  }
+
   const updated = await Task.findOneAndUpdate({
     _id: task._id, project_id: res.locals.project._id,
     __v: version === 0 ? { $in: [0, null] } : version,
   }, {
-    $set: { title, deadline, memo, is_done: done, commits,
-      ...(done ? { complete_date: task.complete_date ?? new Date() } : {}),
-      ...(photo ? { photo } : {}),
+    $set: {
+      title,
+      deadline,
+      memo,
+      is_done: done,
+      commits,
+      ...(completion && {
+        complete_date: completion.completedAt,
+        completion_deadline: completion.deadline,
+      }),
+      ...(photo && { photo }),
+      ...(attachment && { attachment }),
     },
-    $unset: { ...(!done ? { complete_date: 1 } : {}),
+    $unset: {
+      ...(!done && {
+        complete_date: 1,
+        completion_deadline: 1,
+      }),
       ...(photo ? { photo_url: 1 } : {}),
     },
     $inc: { __v: 1 },

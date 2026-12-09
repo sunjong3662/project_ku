@@ -5,7 +5,7 @@ import Project, {
   projectRepository,
   repositoryFromUrl,
 } from "../models/project_model.js";
-import Task from "../models/task_model.js";
+import Task, { taskCompletion } from "../models/task_model.js";
 import {
   createWeeklyTasks,
   currentProjectWeek,
@@ -224,7 +224,7 @@ export async function getProject(req: Request, res: Response) {
   if (!project) return projectNotFound(res);
 
   const tasks = await Task.find({ project_id: project._id })
-    .select("title deadline is_done complete_date scrum_week")
+    .select("title deadline is_done complete_date completion_deadline scrum_week")
     .sort({ deadline: 1 })
     .lean();
 
@@ -251,6 +251,7 @@ export async function getProject(req: Request, res: Response) {
     },
     weekTasks: tasksForWeek(week),
     nextWeekTasks: tasksForWeek(week + 1),
+    taskCompletion,
     totalCount: tasks.length,
     completedCount: tasks.filter(task => task.is_done).length,
     notice,

@@ -12,8 +12,13 @@
         const date = task.is_done ? task.complete_date : task.deadline;
         const statusId = 'status-' + task._id;
         const dateId = 'date-' + task._id;
-        const theme = task.is_done ? 'success' : overdue ? 'danger' : 'secondary';
-        const status = task.is_done ? '완료' : overdue ? '기한 지남' : '미완료';
+        let theme = overdue ? 'danger' : 'secondary';
+        let status = overdue ? '기한 지남' : '미완료';
+        if (task.is_done) {
+          const late = taskCompletion(task)?.late;
+          theme = late ? 'warning' : 'success';
+          status = late ? '마감 후 완료' : '완료';
+        }
       %>
       <li class="list-group-item">
         <div class="ku-task-row position-relative">

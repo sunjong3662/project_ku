@@ -1,10 +1,11 @@
 import { Router } from "express";
 import {
   createTask, createTaskPage, deleteTask, editTask, getCompletePage,
-  getTask, getTaskPhoto, getTasks, requireOwnedProject, requireOwnedTask,
+  getTask, getTaskAttachment, getTaskPhoto, getTasks,
+  requireOwnedProject, requireOwnedTask,
 } from "../controllers/task_controller.js";
 import { checkCsrfToken, requireLogin } from "../middlewares/auth_middleware.js";
-import { parseTaskPhoto } from "../middlewares/upload_middleware.js";
+import { parseTaskUploads } from "../middlewares/upload_middleware.js";
 
 const router = Router();
 
@@ -24,9 +25,10 @@ router.use("/task/:id", requireLogin, (req, res, next) => {
 
 router.route("/task/:id")
   .get(getTask)
-  .put(parseTaskPhoto, checkCsrfToken, editTask)
+  .put(parseTaskUploads, checkCsrfToken, editTask)
   .delete(checkCsrfToken, deleteTask);
 router.get("/task/:id/edit", getCompletePage);
 router.get("/task/:id/photo", getTaskPhoto);
+router.get("/task/:id/attachment", getTaskAttachment);
 
 export default router;

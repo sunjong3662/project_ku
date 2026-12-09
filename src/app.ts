@@ -22,7 +22,7 @@ const rootPath = fileURLToPath(new URL("../", import.meta.url));
 app.set("view engine", "ejs");
 app.set("views", path.join(rootPath, "views"));
 app.use("/vendor/bootstrap", express.static(path.join(rootPath, "node_modules/bootstrap/dist")));
-// 사용자 첨부는 소유권을 확인하는 /task/:id/photo에서만 제공합니다.
+// 스크린샷과 첨부 파일은 작업 소유권을 확인하는 라우트에서 제공한다.
 for (const dir of ["css", "images", "js", "vendor"]) {
   app.use(`/${dir}`, express.static(path.join(rootPath, "public", dir)));
 }

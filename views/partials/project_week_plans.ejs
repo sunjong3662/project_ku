@@ -29,15 +29,15 @@
     첫 마감은 다음 주 같은 요일의 자정(한국 시간)이며 이후 매주 같은 시각에 마감됩니다.
   </p>
   <% if (errors.totalWeeks) { %>
-    <p id="weeksError" class="invalid-feedback d-block mt-1 mb-0">
-      <%= errors.totalWeeks %>
-    </p>
+  <p id="weeksError" class="invalid-feedback d-block mt-1 mb-0">
+    <%= errors.totalWeeks %>
+  </p>
   <% } %>
   <div class="d-grid gap-5 mt-5" data-weeks>
     <% values.weekPlans.forEach((titles, index) => { %>
-      <fieldset>
-        <%- renderWeek(index + 1, titles) %>
-      </fieldset>
+    <fieldset>
+      <%- renderWeek(index + 1, titles) %>
+    </fieldset>
     <% }) %>
   </div>
   <template data-week-template>

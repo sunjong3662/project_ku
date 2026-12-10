@@ -1,0 +1,9 @@
+<div class="form-field ku-assignee-field">
+  <label for="taskAssignee">담당자</label>
+  <select class="form-control" id="taskAssignee" name="assignee_id">
+    <option value="">미지정</option>
+    <% for (const person of people) { %>
+    <option value="<%= person.id %>" <%= String(selectedAssignee || '') === person.id ? 'selected' : '' %>><%= person.name %><%= person.owner ? ' · 소유자' : '' %></option>
+    <% } %>
+  </select>
+</div>

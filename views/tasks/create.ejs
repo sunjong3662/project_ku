@@ -24,6 +24,7 @@
 <div class="ku-page-heading">
   <h1 class="mb-0">작업 생성</h1>
 </div>
+<%- include('../partials/project_live', { project }) %>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="card mb-7">
@@ -42,6 +43,7 @@
             <input class="form-control border-inverse border-opacity-50"
               id="taskDeadline" name="deadline" type="datetime-local" required>
           </div>
+          <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: '' }) %></div>
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <button class="btn-solid theme-primary" type="submit">작업 생성</button>
             <a class="btn-outline theme-secondary" href="/project/<%= project_id %>/tasks">취소</a>

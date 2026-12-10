@@ -9,15 +9,17 @@ type Commit = {
 };
 
 export class GitHubApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
 
 export function isGitHubRepository(name: unknown): name is string {
   if (typeof name !== "string" || name.length > 300) return false;
-  return /^[a-z\d][a-z\d_-]*\/(?!\.{1,2}$)[a-z\d._-]+$/i.test(name)
-    && name.trim() === name;
+  return /^[a-z\d][a-z\d_-]*\/(?!\.{1,2}$)[a-z\d._-]+$/i.test(name) && name.trim() === name;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,7 +27,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function fetchList(
-  token: string, url: URL, allPages: boolean, allowEmptyRepo = false,
+  token: string,
+  url: URL,
+  allPages: boolean,
+  allowEmptyRepo = false,
 ): Promise<unknown[]> {
   const items: unknown[] = [];
   url.searchParams.set("per_page", "100");
@@ -53,12 +58,13 @@ async function fetchList(
           throw new GitHubApiError(401, "프로필에서 GitHub를 다시 연동해주세요.");
         case 403:
         case 429:
-          throw new GitHubApiError(response.status,
-            "GitHub 접근 권한이나 요청 한도를 확인해주세요.");
+          throw new GitHubApiError(
+            response.status,
+            "GitHub 접근 권한이나 요청 한도를 확인해주세요.",
+          );
         case 404:
         case 422:
-          throw new GitHubApiError(response.status,
-            "GitHub 저장소나 브랜치를 확인해주세요.");
+          throw new GitHubApiError(response.status, "GitHub 저장소나 브랜치를 확인해주세요.");
         default:
           throw new GitHubApiError(502, "GitHub에서 정보를 가져오지 못했습니다.");
       }
@@ -80,8 +86,9 @@ export async function getRepositories(req: Request): Promise<Repository[]> {
   const url = new URL("https://api.github.com/user/repos");
   url.searchParams.set("sort", "created");
   const rows = await fetchList(token, url, true);
-  return rows.flatMap((row) => isRecord(row) && isGitHubRepository(row.full_name)
-    ? [{ full_name: row.full_name }] : []);
+  return rows.flatMap((row) =>
+    isRecord(row) && isGitHubRepository(row.full_name) ? [{ full_name: row.full_name }] : [],
+  );
 }
 
 function repoEndpoint(repo: string, resource: "branches" | "commits") {
@@ -91,18 +98,20 @@ function repoEndpoint(repo: string, resource: "branches" | "commits") {
   return new URL(`https://api.github.com/repos/${repo}/${resource}`);
 }
 
-export async function getBranches(
-  req: Request, repo: string,
-): Promise<Branch[]> {
+export async function getBranches(req: Request, repo: string): Promise<Branch[]> {
   const token = req.session.githubAccessToken;
   if (!token || !repo) return [];
   const rows = await fetchList(token, repoEndpoint(repo, "branches"), true, true);
-  return rows.flatMap((row) => isRecord(row) && typeof row.name === "string"
-    ? [{ name: row.name }] : []);
+  return rows.flatMap((row) =>
+    isRecord(row) && typeof row.name === "string" ? [{ name: row.name }] : [],
+  );
 }
 
 export async function getCommits(
-  req: Request, repo: string, branch = "main", since?: Date,
+  req: Request,
+  repo: string,
+  branch = "main",
+  since?: Date,
 ): Promise<Commit[]> {
   const token = req.session.githubAccessToken;
   if (!token || !repo) return [];
@@ -111,13 +120,22 @@ export async function getCommits(
   if (since) url.searchParams.set("since", since.toISOString());
   const rows = await fetchList(token, url, false, true);
   return rows.flatMap((row) => {
-    if (!isRecord(row) || typeof row.sha !== "string" || !isRecord(row.commit)
-        || typeof row.commit.message !== "string") return [];
-    return [{
-      sha: row.sha,
-      commit: { message: row.commit.message.split(/\r?\n/, 1)[0] ?? "" },
-      author: isRecord(row.author) && typeof row.author.login === "string"
-        ? { login: row.author.login } : null,
-    }];
+    if (
+      !isRecord(row) ||
+      typeof row.sha !== "string" ||
+      !isRecord(row.commit) ||
+      typeof row.commit.message !== "string"
+    )
+      return [];
+    return [
+      {
+        sha: row.sha,
+        commit: { message: row.commit.message.split(/\r?\n/, 1)[0] ?? "" },
+        author:
+          isRecord(row.author) && typeof row.author.login === "string"
+            ? { login: row.author.login }
+            : null,
+      },
+    ];
   });
 }

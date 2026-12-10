@@ -1,0 +1,25 @@
+<%- include('../partials/header', { activePage: 'projects' }) %>
+<div class="ku-page-heading"><div><h1>스크럼</h1><p class="fg-secondary mb-0 ku-break"><%= project.title %>의 진행 상황과 막힌 점을 함께 기록하세요.</p></div></div>
+<%- include('../partials/project_nav', { project, tab: 'scrum' }) %>
+<% if (notice) { %><div class="alert theme-success mb-7" role="status"><%= notice %></div><% } %>
+<div class="ku-week-picker">
+  <form method="get" action="/project/<%= project._id %>/scrum"><label for="scrumWeek">조회할 주의 날짜</label><div class="d-flex gap-3"><input class="form-control" type="date" id="scrumWeek" name="week" value="<%= start %>" required><button class="btn-outline theme-secondary" type="submit">조회</button></div></form>
+  <div class="ku-week-links"><a href="?week=<%= previous %>" aria-label="이전 주">←</a><span><%= start %> ~ <%= end %></span><a href="?week=<%= nextWeek %>" aria-label="다음 주">→</a></div>
+</div>
+<div class="ku-scrum-layout">
+  <div data-live-region="scrumList"><%- include('../partials/scrum_records', { rows, project }) %></div>
+  <section class="ku-panel ku-scrum-editor" aria-labelledby="scrumEditorTitle">
+    <div class="ku-panel-heading"><h2 id="scrumEditorTitle"><%= edit ? '내 스크럼 수정' : '스크럼 남기기' %></h2></div>
+    <form method="post" action="/project/<%= project._id %>/scrum<%= edit ? '/' + edit._id : '' %>" class="ku-profile-fields">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% if (edit) { %><input type="hidden" name="_method" value="PUT"><input type="hidden" name="version" value="<%= edit.__v || 0 %>"><% } %>
+      <div class="form-field"><label for="scrumDay">기록 날짜</label><input class="form-control" id="scrumDay" type="date" name="day" value="<%= values.day %>" required <%= errors.day ? 'aria-invalid=true aria-describedby=scrumDayError' : '' %>><% if (errors.day) { %><p class="ku-field-error" id="scrumDayError"><%= errors.day %></p><% } %></div>
+      <% for (const [field, label, limit] of [['done', '한 일', 1000], ['next', '다음 할 일', 1000], ['blockers', '막힌 점', 500]]) { %>
+      <div class="form-field"><label for="scrum-<%= field %>"><%= label %></label><textarea class="form-control" id="scrum-<%= field %>" name="<%= field %>" rows="3" maxlength="<%= limit %>" aria-invalid="<%= Boolean(errors[field]) %>" <%= errors[field] ? 'aria-describedby=scrum-' + field + '-error' : '' %>><%= values[field] %></textarea><% if (errors[field]) { %><p class="ku-field-error" id="scrum-<%= field %>-error"><%= errors[field] %></p><% } %></div>
+      <% } %>
+      <p class="ku-field-help mb-0">각자의 기록을 남기고, 내가 작성한 기록만 수정·삭제할 수 있어요.</p>
+      <div class="d-flex gap-3 flex-wrap"><button class="btn-solid theme-primary" type="submit">스크럼 저장</button><% if (edit) { %><a class="btn-outline theme-secondary" href="/project/<%= project._id %>/scrum?week=<%= start %>">취소</a><% } %></div>
+    </form>
+  </section>
+</div>
+<%- include('../partials/footer') %>

@@ -19,6 +19,7 @@
 <div class="ku-page-heading">
   <h1 class="mb-0">작업 수정</h1>
 </div>
+<%- include('../partials/project_live', { project, liveEditing: 'task' }) %>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="card mb-7">
@@ -59,6 +60,7 @@
               <span class="form-text" id="deadline-help">한국 시간 기준</span>
             </div>
           </div>
+          <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: task.assignee_id }) %></div>
           <div class="form-field mb-7">
             <label for="memo">작업 메모 <span id="memo-required" hidden>(필수)</span></label>
             <textarea class="form-control border-inverse border-opacity-50"
@@ -77,8 +79,8 @@
             <div class="form-text" id="photo-help">
               PNG, JPEG, GIF, WebP · 최대 5 MiB.
               <% if (hasSavedPhoto) { %>
-                새 이미지를 선택하면
-                <a href="/task/<%= task._id %>/photo">기존 스크린샷</a>을 교체합니다.
+              새 이미지를 선택하면
+              <a href="/task/<%= task._id %>/photo">기존 스크린샷</a>을 교체합니다.
               <% } %>
             </div>
             <div class="form-text" id="evidence-help">
@@ -94,56 +96,56 @@
             <div class="form-text" id="attachment-help">
               최대 5 MiB.
               <% if (task.attachment?.filename) { %>
-                새 파일을 선택하면 기존 파일을 교체합니다.
-                <a class="text-break" href="/task/<%= task._id %>/attachment"
-                  download><%= task.attachment.filename %></a>
+              새 파일을 선택하면 기존 파일을 교체합니다.
+              <a class="text-break" href="/task/<%= task._id %>/attachment"
+                download><%= task.attachment.filename %></a>
               <% } %>
             </div>
           </div>
           <% if (savedCommits.length) { %>
-            <fieldset class="mb-7">
-              <legend class="form-label fs-md">저장된 커밋</legend>
-              <ul class="list-group">
-                <% savedCommits.forEach(({ index, label, used }) => { %>
-                  <li class="list-group-item d-flex align-items-start gap-3 py-4
+          <fieldset class="mb-7">
+            <legend class="form-label fs-md">저장된 커밋</legend>
+            <ul class="list-group">
+              <% savedCommits.forEach(({ index, label, used }) => { %>
+              <li class="list-group-item d-flex align-items-start gap-3 py-4
                     <%= used ? 'bg-subtle-secondary fg-secondary' : '' %>">
-                    <input class="check border-inverse border-opacity-50 z-2"
-                      type="checkbox" name="keptCommits"
-                      id="saved-<%= index %>" value="<%= index %>" checked
-                      <% if (used) { %>aria-describedby="saved-note-<%= index %>"<% } %>>
-                    <label class="stretched-link font-monospace fs-sm min-w-0 text-break"
-                      for="saved-<%= index %>"><%= label %></label>
-                    <% if (used) { %>
-                      <span id="saved-note-<%= index %>" class="badge theme-secondary ms-auto">
-                        다른 작업에 연결됨
-                      </span>
-                    <% } %>
-                  </li>
-                <% }) %>
-              </ul>
-            </fieldset>
+                <input class="check border-inverse border-opacity-50 z-2"
+                  type="checkbox" name="keptCommits"
+                  id="saved-<%= index %>" value="<%= index %>" checked
+                  <% if (used) { %>aria-describedby="saved-note-<%= index %>"<% } %>>
+                <label class="stretched-link font-monospace fs-sm min-w-0 text-break"
+                  for="saved-<%= index %>"><%= label %></label>
+                <% if (used) { %>
+                <span id="saved-note-<%= index %>" class="badge theme-secondary ms-auto">
+                  다른 작업에 연결됨
+                </span>
+                <% } %>
+              </li>
+              <% }) %>
+            </ul>
+          </fieldset>
           <% } %>
           <div class="mb-7">
             <% if (branches.length) { %>
-              <label for="branch" class="form-label">커밋 브랜치</label>
-              <select id="branch" form="branch-query" name="branch"
-                class="form-control border-inverse border-opacity-50 mb-5">
-                <% branches.forEach(item => { %>
-                  <option value="<%= item.name %>" <%= item.name === branch ? 'selected' : '' %>><%= item.name %></option>
-                <% }) %>
-              </select>
-              <label for="commit-range" class="form-label">커밋 조회 기간</label>
-              <select id="commit-range" form="branch-query" name="commitRange"
-                class="form-control border-inverse border-opacity-50 mb-5">
-                <option value="task" <%= commitRange === 'task' ? 'selected' : '' %>>
-                  작업 시작 이후
-                </option>
-                <option value="all" <%= commitRange === 'all' ? 'selected' : '' %>>
-                  전체 기간
-                </option>
-              </select>
-              <button type="submit" form="branch-query" id="load-commits"
-                class="btn-outline theme-primary btn-sm mb-5">커밋 조회</button>
+            <label for="branch" class="form-label">커밋 브랜치</label>
+            <select id="branch" form="branch-query" name="branch"
+              class="form-control border-inverse border-opacity-50 mb-5">
+              <% branches.forEach(item => { %>
+              <option value="<%= item.name %>" <%= item.name === branch ? 'selected' : '' %>><%= item.name %></option>
+              <% }) %>
+            </select>
+            <label for="commit-range" class="form-label">커밋 조회 기간</label>
+            <select id="commit-range" form="branch-query" name="commitRange"
+              class="form-control border-inverse border-opacity-50 mb-5">
+              <option value="task" <%= commitRange === 'task' ? 'selected' : '' %>>
+                작업 시작 이후
+              </option>
+              <option value="all" <%= commitRange === 'all' ? 'selected' : '' %>>
+                전체 기간
+              </option>
+            </select>
+            <button type="submit" form="branch-query" id="load-commits"
+              class="btn-outline theme-primary btn-sm mb-5">커밋 조회</button>
             <% } %>
             <p id="commit-error" class="alert theme-warning" role="status"
               <%= githubError ? '' : 'hidden' %>><%= githubError %></p>

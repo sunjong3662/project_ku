@@ -1,13 +1,18 @@
 import { Router } from "express";
 import {
-    discordCallback,
-    discordLogin,
-    githubCallback,
-    githubLogin,
-    logout,
-    logoutGithub,
+  discordCallback,
+  discordLogin,
+  githubCallback,
+  githubLogin,
+  logout,
+  logoutGithub,
 } from "../controllers/auth_controller.js";
-import { showProfilePage, saveProfile, showPublicProfile, showProfilePreview } from "../controllers/profile_controller.js";
+import {
+  showProfilePage,
+  saveProfile,
+  showPublicProfile,
+  showProfilePreview,
+} from "../controllers/profile_controller.js";
 import { checkCsrfToken, requireLogin } from "../middlewares/auth_middleware.js";
 
 export const authRouter = Router();

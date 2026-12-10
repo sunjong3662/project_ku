@@ -6,10 +6,14 @@ import express from "express";
 import session from "express-session";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
+import { projectRouter } from "../dist/routers/project_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
 import {
-  getBranches, getCommits, getRepositories, GitHubApiError,
+  getBranches,
+  getCommits,
+  getRepositories,
+  GitHubApiError,
 } from "../dist/module/github_module.js";
 
 const nativeFetch = globalThis.fetch;
@@ -88,9 +92,7 @@ async function beginLogin() {
   const authorization = new URL(response.headers.get("location"));
   const state = authorization.searchParams.get("state");
   const sessions = await allSessions();
-  const entry = Object.entries(sessions).find(
-    ([, value]) => value.discordState === state,
-  );
+  const entry = Object.entries(sessions).find(([, value]) => value.discordState === state);
   assert.ok(entry, "The authorization state must be saved before redirecting");
   return {
     response,
@@ -103,32 +105,33 @@ async function beginLogin() {
 }
 
 async function completeLogin(login) {
-  return request(
-    `/auth/discord/callback?state=${login.state}&code=test-authorization-code`,
-    { cookie: login.cookie },
-  );
+  return request(`/auth/discord/callback?state=${login.state}&code=test-authorization-code`, {
+    cookie: login.cookie,
+  });
 }
 
 describe("OAuth authentication", { concurrency: false }, () => {
   beforeEach(async () => {
-    previousEnvironment = Object.fromEntries(
-      environmentKeys.map((key) => [key, process.env[key]]),
-    );
+    previousEnvironment = Object.fromEntries(environmentKeys.map((key) => [key, process.env[key]]));
     process.env.DISCORD_CLIENT_ID = "test-discord-client-id";
     process.env.DISCORD_CLIENT_SECRET = "test-discord-client-secret";
-    process.env.DISCORD_REDIRECT_URI =
-      "http://localhost:3000/auth/discord/callback";
+    process.env.DISCORD_REDIRECT_URI = "http://localhost:3000/auth/discord/callback";
     process.env.SESSION_COOKIE_NAME = "projectku.sid";
 
     process.env.GITHUB_CLIENT_ID = "test-github-client";
     process.env.GITHUB_CLIENT_SECRET = "test-github-secret";
     process.env.GITHUB_REDIRECT_URI = "http://localhost/auth/github/callback";
-    githubTokenResponse = () => jsonResponse({
-      access_token: "test-github-token", scope: "read:user,repo user:email",
+    githubTokenResponse = () =>
+      jsonResponse({
+        access_token: "test-github-token",
+        scope: "read:user,repo user:email",
+      });
+    User.findById = (id) => ({
+      select: () => ({
+        lean: async () =>
+          String(id) === databaseUserId ? { _id: databaseUserId, name: "Tester" } : null,
+      }),
     });
-    User.findById = (id) => ({ select: () => ({ lean: async () =>
-      String(id) === databaseUserId ? { _id: databaseUserId, name: "Tester" } : null,
-    }) });
     Project.find = () => ({ select: () => ({ sort: () => ({ lean: async () => [] }) }) });
     providerCalls = [];
     databaseCalls = [];
@@ -180,6 +183,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
       }),
     );
     app.use(authRouter);
+    app.use(projectRouter);
     server = await new Promise((resolve, reject) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
       listener.once("error", reject);
@@ -209,10 +213,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     const login = await beginLogin();
     assert.equal(login.authorization.origin, "https://discord.com");
     assert.equal(login.authorization.pathname, "/oauth2/authorize");
-    assert.equal(
-      login.authorization.searchParams.get("client_id"),
-      process.env.DISCORD_CLIENT_ID,
-    );
+    assert.equal(login.authorization.searchParams.get("client_id"), process.env.DISCORD_CLIENT_ID);
     assert.equal(login.authorization.searchParams.get("response_type"), "code");
     assert.equal(login.authorization.searchParams.get("scope"), "identify");
     assert.equal(
@@ -259,10 +260,15 @@ describe("OAuth authentication", { concurrency: false }, () => {
     for (const reason of ["canceled", "expired"]) {
       const login = await beginLogin();
       if (reason === "expired") {
-        await replaceSession(login.sessionId, { ...login.sessionData, discordStateCreatedAt: Date.now() - 6 * 60_000 });
+        await replaceSession(login.sessionId, {
+          ...login.sessionData,
+          discordStateCreatedAt: Date.now() - 6 * 60_000,
+        });
       }
-      const response = await request(`/auth/discord/callback?state=${login.state}&${reason === "canceled" ? "error=access_denied" : "code=test-code"}`,
-        { cookie: login.cookie, headers: { accept: "text/html" } });
+      const response = await request(
+        `/auth/discord/callback?state=${login.state}&${reason === "canceled" ? "error=access_denied" : "code=test-code"}`,
+        { cookie: login.cookie, headers: { accept: "text/html" } },
+      );
       const html = await response.text();
       assert.equal(response.status, 400);
       assert.match(response.headers.get("content-type"), /text\/html/);
@@ -276,15 +282,22 @@ describe("OAuth authentication", { concurrency: false }, () => {
   });
 
   it("lets a browser restart login after a provider failure without leaking response details", async () => {
-    tokenResponse = () => jsonResponse({ error: "private-provider-detail", access_token: accessToken }, 401);
+    tokenResponse = () =>
+      jsonResponse({ error: "private-provider-detail", access_token: accessToken }, 401);
     const login = await beginLogin();
-    const response = await request(`/auth/discord/callback?state=${login.state}&code=test-code`,
-      { cookie: login.cookie, headers: { accept: "text/html" } });
+    const response = await request(`/auth/discord/callback?state=${login.state}&code=test-code`, {
+      cookie: login.cookie,
+      headers: { accept: "text/html" },
+    });
     const html = await response.text();
     assert.equal(response.status, 502);
     assert.ok(html.includes('href="/auth/discord"'));
-    for (const value of ["private-provider-detail", accessToken, login.state]) assert.ok(!html.includes(value));
-    const retry = await request("/auth/discord", { cookie: login.cookie, headers: { accept: "text/html" } });
+    for (const value of ["private-provider-detail", accessToken, login.state])
+      assert.ok(!html.includes(value));
+    const retry = await request("/auth/discord", {
+      cookie: login.cookie,
+      headers: { accept: "text/html" },
+    });
     assert.equal(retry.status, 302);
     assert.notEqual(new URL(retry.headers.get("location")).searchParams.get("state"), login.state);
   });
@@ -338,16 +351,18 @@ describe("OAuth authentication", { concurrency: false }, () => {
       body: await response.text(),
     });
     for (const secret of [accessToken, refreshToken, process.env.DISCORD_CLIENT_SECRET]) {
-      assert.ok(!visibleValues.includes(secret), "Provider secrets must stay out of sessions and responses");
+      assert.ok(
+        !visibleValues.includes(secret),
+        "Provider secrets must stay out of sessions and responses",
+      );
     }
   });
 
   it("rejects a mismatched state before contacting Discord or the database", async () => {
     const login = await beginLogin();
-    const response = await request(
-      "/auth/discord/callback?state=incorrect-state&code=test-code",
-      { cookie: login.cookie },
-    );
+    const response = await request("/auth/discord/callback?state=incorrect-state&code=test-code", {
+      cookie: login.cookie,
+    });
     assert.equal(response.status, 400);
     assert.equal(providerCalls.length, 0);
     assert.equal(databaseCalls.length, 0);
@@ -405,7 +420,12 @@ describe("OAuth authentication", { concurrency: false }, () => {
     const failures = [
       ["HTTP rejection", () => jsonResponse({ error: "invalid_grant" }, 401)],
       ["missing access token", () => jsonResponse({ token_type: "Bearer" })],
-      ["network failure", () => { throw new Error("Synthetic provider failure"); }],
+      [
+        "network failure",
+        () => {
+          throw new Error("Synthetic provider failure");
+        },
+      ],
     ];
     for (const [label, reply] of failures) {
       tokenResponse = reply;
@@ -450,7 +470,8 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.equal(authenticated.status, 302);
     const authenticatedCookie = cookieFrom(authenticated);
     const blocked = await request("/logout", {
-      method: "POST", cookie: authenticatedCookie,
+      method: "POST",
+      cookie: authenticatedCookie,
     });
     assert.equal(blocked.status, 403);
     const otherLogin = await beginLogin();
@@ -481,6 +502,34 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.deepEqual(sessions[otherLogin.sessionId], beforeLogout[otherLogin.sessionId]);
     assert.equal(Object.keys(sessions).length, 1);
   });
+  it("returns to a pending project invite after Discord rotates the session", async () => {
+    const token = "a".repeat(32);
+    const invitation = await request(`/invite/${token}`);
+    assert.equal(invitation.headers.get("location"), "/login");
+    const cookie = cookieFrom(invitation);
+    assert.ok(cookie);
+    const start = await request("/auth/discord", { cookie });
+    const state = new URL(start.headers.get("location")).searchParams.get("state");
+    const response = await completeLogin({ cookie, state });
+    assert.equal(response.headers.get("location"), `/invite/${token}`);
+    const sessions = await allSessions();
+    assert.equal(Object.keys(sessions).length, 1);
+    const saved = Object.values(sessions)[0];
+    assert.equal(saved.userId, databaseUserId);
+    assert.equal(saved.pendingInvite, undefined);
+    assert.equal(saved.discordState, undefined);
+  });
+
+  it("does not redirect to an arbitrary pending-invite destination", async () => {
+    const flow = await beginLogin();
+    await replaceSession(flow.sessionId, {
+      ...flow.sessionData,
+      pendingInvite: "https://example.invalid",
+    });
+    const response = await completeLogin(flow);
+    assert.equal(response.headers.get("location"), "/projects");
+  });
+
   it("requires an authenticated, CSRF-protected GitHub link and unlink", async () => {
     for (const path of ["/auth/github", "/logout-github"]) {
       const anonymous = await request(path, { method: "POST" });
@@ -500,8 +549,9 @@ describe("OAuth authentication", { concurrency: false }, () => {
     const cookie = cookieFrom(await completeLogin(await beginLogin()));
     assert.equal((await request("/profile", { cookie })).status, 200);
     const sessions = await allSessions();
-    const [id, data] = Object.entries(sessions).find(([, s]) =>
-      s.userId === databaseUserId && !s.githubOAuth);
+    const [id, data] = Object.entries(sessions).find(
+      ([, s]) => s.userId === databaseUserId && !s.githubOAuth,
+    );
     const headers = { "x-csrf-token": data.csrfToken };
     const start = await request("/auth/github", { method: "POST", cookie, headers });
     assert.equal(start.status, 303);
@@ -511,8 +561,10 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.match(state, /^[a-f0-9]{64}$/);
     assert.equal(url.origin, "https://github.com");
     assert.equal(url.searchParams.get("scope"), "repo");
-    assert.equal(createHash("sha256").update(sessionData.githubOAuth.verifier)
-      .digest("base64url"), url.searchParams.get("code_challenge"));
+    assert.equal(
+      createHash("sha256").update(sessionData.githubOAuth.verifier).digest("base64url"),
+      url.searchParams.get("code_challenge"),
+    );
     return { cookie, id, headers, sessionData, state };
   }
 
@@ -527,8 +579,10 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.equal(linked.status, 303);
     assert.equal(linked.headers.get("location"), "/profile?github=1");
     assert.equal(providerCalls.length, 1);
-    assert.equal(providerCalls[0].options.body.get("code_verifier"),
-      first.sessionData.githubOAuth.verifier);
+    assert.equal(
+      providerCalls[0].options.body.get("code_verifier"),
+      first.sessionData.githubOAuth.verifier,
+    );
     const afterLink = await allSessions();
     assert.equal(afterLink[first.id].githubAccessToken, "test-github-token");
     assert.equal(afterLink[first.id].githubHasRepoScope, true);
@@ -541,7 +595,9 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.equal((await request(path, { cookie: first.cookie })).status, 400);
     assert.equal(providerCalls.length, 1);
     const unlink = await request("/logout-github", {
-      method: "POST", cookie: first.cookie, headers: first.headers,
+      method: "POST",
+      cookie: first.cookie,
+      headers: first.headers,
     });
     assert.equal(unlink.status, 303);
     const afterUnlink = (await allSessions())[first.id];
@@ -551,9 +607,11 @@ describe("OAuth authentication", { concurrency: false }, () => {
 
   for (const scope of [undefined, "public_repo, repo:status"]) {
     it(`keeps public access and offers reauthorization for scope ${scope}`, async () => {
-      githubTokenResponse = () => jsonResponse({
-        access_token: "public-only-token", scope,
-      });
+      githubTokenResponse = () =>
+        jsonResponse({
+          access_token: "public-only-token",
+          scope,
+        });
       const flow = await beginGithub();
       const path = `/auth/github/callback?state=${flow.state}&code=mock-code`;
       const linked = await request(path, { cookie: flow.cookie });
@@ -581,13 +639,18 @@ describe("OAuth authentication", { concurrency: false }, () => {
 
     const restart = async () => {
       const start = await request("/auth/github", {
-        cookie: flow.cookie, method: "POST", headers: flow.headers,
+        cookie: flow.cookie,
+        method: "POST",
+        headers: flow.headers,
       });
       const state = new URL(start.headers.get("location")).searchParams.get("state");
       return `/auth/github/callback?state=${state}`;
     };
     const canceled = await restart();
-    assert.equal((await request(canceled + "&error=access_denied", { cookie: flow.cookie })).status, 400);
+    assert.equal(
+      (await request(canceled + "&error=access_denied", { cookie: flow.cookie })).status,
+      400,
+    );
     assert.equal((await request(canceled + "&code=test", { cookie: flow.cookie })).status, 400);
     githubTokenResponse = () => jsonResponse({ error: "invalid_grant" });
     const failed = await restart();
@@ -595,12 +658,13 @@ describe("OAuth authentication", { concurrency: false }, () => {
     assert.equal(providerCalls.length, 1);
     assert.equal((await allSessions())[flow.id].githubAccessToken, undefined);
   });
-
 });
 
 describe("GitHub repository data", { concurrency: false }, () => {
   const req = { session: { githubAccessToken: "test-github-token" } };
-  afterEach(() => { globalThis.fetch = nativeFetch; });
+  afterEach(() => {
+    globalThis.fetch = nativeFetch;
+  });
 
   it("paginates the repository list on the API origin and returns only names", async () => {
     let calls = 0;
@@ -609,15 +673,15 @@ describe("GitHub repository data", { concurrency: false }, () => {
       assert.equal(url.origin, "https://api.github.com");
       assert.equal(url.pathname, "/user/repos");
       assert.equal(url.searchParams.get("page"), String(calls));
-      assert.equal(new Headers(options.headers).get("authorization"),
-        "Bearer test-github-token");
+      assert.equal(new Headers(options.headers).get("authorization"), "Bearer test-github-token");
       const response = jsonResponse([{ full_name: `example/repo${calls}`, private: true }]);
-      if (calls === 1) response.headers.set("link",
-        '<https://api.github.com/user/repos?page=2>; rel="next"');
+      if (calls === 1)
+        response.headers.set("link", '<https://api.github.com/user/repos?page=2>; rel="next"');
       return response;
     };
     assert.deepEqual(await getRepositories(req), [
-      { full_name: "example/repo1" }, { full_name: "example/repo2" },
+      { full_name: "example/repo1" },
+      { full_name: "example/repo2" },
     ]);
     assert.equal(calls, 2);
   });
@@ -632,18 +696,33 @@ describe("GitHub repository data", { concurrency: false }, () => {
     assert.deepEqual(await getBranches(req, ""), []);
     await assert.rejects(getBranches(req, "bad/name/extra"), { status: 400 });
     assert.equal(calls, 0);
-    await assert.rejects(getBranches(req, "example/repo"), (err) =>
-      err instanceof GitHubApiError && err.status === 404
-      && !err.message.includes("private provider response"));
+    await assert.rejects(
+      getBranches(req, "example/repo"),
+      (err) =>
+        err instanceof GitHubApiError &&
+        err.status === 404 &&
+        !err.message.includes("private provider response"),
+    );
     const sha = "a".repeat(40);
     globalThis.fetch = async (url) => {
       assert.equal(url.searchParams.get("sha"), "feature/한글");
-      return jsonResponse([{ sha, author: null, commit: {
-        message: "subject\nbody", author: { email: "private@example.test" },
-      } }]);
+      return jsonResponse([
+        {
+          sha,
+          author: null,
+          commit: {
+            message: "subject\nbody",
+            author: { email: "private@example.test" },
+          },
+        },
+      ]);
     };
-    assert.deepEqual(await getCommits(req, "example/repo", "feature/한글"), [{
-      sha, commit: { message: "subject" }, author: null,
-    }]);
+    assert.deepEqual(await getCommits(req, "example/repo", "feature/한글"), [
+      {
+        sha,
+        commit: { message: "subject" },
+        author: null,
+      },
+    ]);
   });
 });

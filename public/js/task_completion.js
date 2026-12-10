@@ -30,15 +30,18 @@ status.addEventListener("change", updateRequirements);
 deadline.addEventListener("input", updateRequirements);
 memo.addEventListener("input", updateRequirements);
 memo.form.addEventListener("change", () => attachment.setCustomValidity(""));
-memo.form.addEventListener("submit", event => {
+memo.form.addEventListener("submit", (event) => {
   // 폼을 연 뒤에 마감이 지났을 수 있다.
   updateRequirements();
   const checkedCommit = memo.form.querySelector(
     ':is([name="keptCommits"], [name="commits"]):checked:enabled',
   );
 
-  const missingEvidence = status.value === "done" && !checkedCommit &&
-    attachment.dataset.hasSavedAttachment !== "true" && !attachment.files.length;
+  const missingEvidence =
+    status.value === "done" &&
+    !checkedCommit &&
+    attachment.dataset.hasSavedAttachment !== "true" &&
+    !attachment.files.length;
 
   attachment.setCustomValidity(
     missingEvidence ? "커밋을 선택하거나 첨부 파일을 추가해주세요." : "",

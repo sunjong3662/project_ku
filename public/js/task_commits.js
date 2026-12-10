@@ -12,7 +12,7 @@ if (branch) {
   let options = document.getElementById("commit-options");
   let pending;
 
-  save.form.addEventListener("click", event => {
+  save.form.addEventListener("click", (event) => {
     const more = event.target.closest("summary")?.parentElement;
     if (!more?.matches("details[data-more-commits]")) return;
     event.preventDefault();
@@ -51,8 +51,11 @@ if (branch) {
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
       const next = html.getElementById("commit-options");
       if (pending !== request) return;
-      if (!next || next.dataset.branch !== url.searchParams.get("branch") ||
-        next.dataset.range !== url.searchParams.get("commitRange")) {
+      if (
+        !next ||
+        next.dataset.branch !== url.searchParams.get("branch") ||
+        next.dataset.range !== url.searchParams.get("commitRange")
+      ) {
         throw new Error();
       }
       options.replaceWith(next);

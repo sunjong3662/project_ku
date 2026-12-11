@@ -67,7 +67,8 @@
         </span>
         <div class="flex-grow-1 min-w-0">
           <div class="d-flex flex-wrap align-items-center gap-2">
-            <strong class="text-break"><%= person.name %></strong>
+            <a class="fw-bold text-break text-decoration-none"
+              href="/profile/<%= person.id %>"><%= person.name %></a>
             <% if (person.id === String(currentUser._id)) { %>
               <span class="badge badge-subtle theme-secondary">나</span>
             <% } %>

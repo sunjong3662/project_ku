@@ -30,10 +30,6 @@ const userSchema = new mongoose.Schema({
     maxlength: 160,
     default: "",
   },
-  profile_public: {
-    type: Boolean,
-    default: false,
-  },
 });
 
 const User = mongoose.model("User", userSchema);

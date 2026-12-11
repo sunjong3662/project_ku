@@ -15,9 +15,12 @@
 <% } %>
 <div class="row g-6">
   <div class="col-12 lg:col-8 d-grid gap-6">
-    <form action="/profile" method="post" class="card" data-profile-editor
-      data-fallback-name="<%= currentUser.discordName %>">
-      <div class="card-header"><h2 class="h5 mb-0">프로필 꾸미기</h2></div>
+    <form action="/profile" method="post" class="card">
+      <div class="card-header flex-row flex-wrap align-items-center gap-3">
+        <h2 class="h5 mb-0">프로필 꾸미기</h2>
+        <a class="fs-sm" href="<%= publicPath %>" target="_blank"
+          rel="noopener" aria-label="내 프로필 (새 탭)">내 프로필</a>
+      </div>
       <div class="card-body d-grid gap-5">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="form-field">
@@ -121,21 +124,6 @@
       </div>
     </section>
   </div>
-  <aside class="col-12 lg:col-4 order-first lg:order-last"
-    aria-label="프로필 미리보기">
-    <div class="lg:sticky-top lg:pt-3">
-      <p class="h5 mb-4">이렇게 보여요</p>
-      <%- include('partials/profile_card', { isPage: false }) %>
-      <p class="form-text mt-5">입력한 내용은 저장 버튼을 눌러야 반영됩니다.</p>
-      <% if (isPublic) { %>
-        <div class="d-grid gap-2 border-top pt-4">
-          <strong>공개 프로필 링크</strong>
-          <a class="text-break" href="<%= publicPath %>" target="_blank"
-            rel="noopener"><%= publicPath %> ↗</a>
-        </div>
-      <% } %>
-    </div>
-  </aside>
 </div>
 <script type="module" src="/js/profile_editor.js"></script>
 <%- include('partials/footer') %>

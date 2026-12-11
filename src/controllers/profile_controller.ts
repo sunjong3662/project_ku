@@ -26,9 +26,7 @@ function renderProfile(
       display_name: user.display_name || "",
       bio: user.bio || "",
     },
-    profile: publicProfile(user),
-    publicPath: `/u/${user._id}`,
-    isPublic: user.profile_public === true,
+    publicPath: `/profile/${user._id}`,
   });
 
 }
@@ -68,27 +66,13 @@ function profileNotFound(res: Response) {
   return res.status(404).render("error", {
     title: "프로필을 찾을 수 없습니다",
     statusCode: 404,
-    message: "공개된 프로필이 없거나 비공개로 전환되었습니다.",
-  });
-
-}
-
-function renderPublicProfile(
-  res: Response,
-  profile: ReturnType<typeof publicProfile>,
-  preview: boolean,
-) {
-  res.set("Cache-Control", "no-store");
-  return res.render("profiles/public", {
-    title: `${profile.name}의 프로필`,
-    profile,
-    preview,
+    message: "해당 사용자의 프로필을 찾을 수 없습니다.",
   });
 
 }
 
 /**
- * @route GET /u/:id
+ * @route GET /profile/:id
  * @description Show a user's public profile.
  */
 export async function showPublicProfile(req: Request, res: Response) {
@@ -96,21 +80,17 @@ export async function showPublicProfile(req: Request, res: Response) {
   if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))
     return profileNotFound(res);
 
-  const user = await User.findOne({
-    _id: id,
-    profile_public: true,
-  })
+  const user = await User.findById(id)
     .select("name discord_id avatar display_name bio")
     .lean();
 
   if (!user) return profileNotFound(res);
-  return renderPublicProfile(res, publicProfile(user), false);
-}
 
-/**
- * @route GET /profile/preview
- * @description Preview the user's saved profile.
- */
-export function showProfilePreview(req: Request, res: Response) {
-  return renderPublicProfile(res, publicProfile(res.locals.currentUser), true);
+  const profile = publicProfile(user);
+  res.set("Cache-Control", "no-store");
+  return res.render("profiles/public", {
+    title: `${profile.name}의 프로필`,
+    profile,
+  });
+
 }

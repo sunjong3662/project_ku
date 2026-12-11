@@ -13,12 +13,11 @@ const owner = "507f1f77bcf86cd799439011";
 const other = "507f1f77bcf86cd799439012";
 const original = {
   findById: User.findById,
-  findOne: User.findOne,
   update: User.findOneAndUpdate,
   projects: Project.find,
 };
 
-let server, baseUrl, users, writes, publicReads;
+let server, baseUrl, users, writes;
 
 async function request(path, { cookie, form, json, ...options } = {}) {
   const headers = {
@@ -86,7 +85,7 @@ describe("Public profiles", { concurrency: false }, () => {
           discord_id: "123456789012345678",
           name: "Discord owner",
           avatar: "a_1269e74af4df7417b13759eae50c83dc",
-          email: "private-email@example.test",
+          email: "private@example.test",
         }).toObject(),
       ],
       [
@@ -100,17 +99,17 @@ describe("Public profiles", { concurrency: false }, () => {
     ]);
 
     writes = [];
-    publicReads = [];
     User.findById = (id) => ({
-      select: () => ({ lean: async () => users.get(String(id)) || null }),
-    });
-
-    User.findOne = (filter) => ({
-      select: () => ({
+      select: (fields) => ({
         lean: async () => {
-          publicReads.push(filter);
-          const user = users.get(String(filter._id));
-          return user?.profile_public === filter.profile_public ? user : null;
+          const user = users.get(String(id));
+          if (!user) return null;
+
+          const selected = new Set(["_id", ...fields.split(" ")]);
+          return Object.fromEntries(
+            Object.entries(user).filter(([field]) => selected.has(field)),
+          );
+
         },
       }),
     });
@@ -179,20 +178,20 @@ describe("Public profiles", { concurrency: false }, () => {
 
   afterEach(async () => {
     User.findById = original.findById;
-    User.findOne = original.findOne;
     User.findOneAndUpdate = original.update;
     Project.find = original.projects;
     if (server) await new Promise((resolve) => server.close(resolve));
   });
 
   it(
-    "defaults to private and requires login and CSRF for editing",
+    "publishes new profiles and requires login and CSRF for editing",
     async () => {
-      assert.equal(users.get(owner).profile_public, false);
+      assert.equal(User.schema.path("profile_public"), undefined);
+      assert.equal(Object.hasOwn(users.get(owner), "profile_public"), false);
 
-      for (const path of ["/profile", "/profile/preview"]) {
-        assert.equal((await request(path)).headers.get("location"), "/login");
-      }
+      const editor = await request("/profile");
+      assert.equal(editor.headers.get("location"), "/login");
+      assert.equal((await request("/profile/preview")).status, 404);
 
       assert.equal(
         (
@@ -204,8 +203,12 @@ describe("Public profiles", { concurrency: false }, () => {
         "/login",
       );
 
-      assert.equal((await request(`/u/${owner}`)).status, 404);
-      assert.equal((await request("/u/invalid-id")).status, 404);
+      const publicPage = await request(`/profile/${owner}`);
+      assert.equal(publicPage.status, 200);
+      assert.match(await publicPage.text(), /Discord owner/);
+      const missing = await request("/profile/507f1f77bcf86cd799439013");
+      assert.equal(missing.status, 404);
+      assert.equal((await request("/profile/invalid-id")).status, 404);
 
       const auth = await authenticated();
 
@@ -224,6 +227,14 @@ describe("Public profiles", { concurrency: false }, () => {
     },
   );
 
+  it("returns 404 for the removed profile URLs", async () => {
+    for (const id of [owner, "invalid-id"]) {
+      const response = await request(`/u/${id}`);
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get("location"), null);
+    }
+  });
+
   it(
     "shows the current page in the workspace and public header breadcrumbs",
     async () => {
@@ -231,7 +242,7 @@ describe("Public profiles", { concurrency: false }, () => {
 
       for (const [path, label] of [
         ["/profile", "내 프로필"],
-        ["/profile/preview", "공개 프로필 미리보기"],
+        [`/profile/${owner}`, "Discord owner의 프로필"],
       ]) {
         const response = await request(path, { cookie: auth.cookie });
 
@@ -265,7 +276,7 @@ describe("Public profiles", { concurrency: false }, () => {
       website: "https://example.test/old",
       profile_theme: "violet",
       featured_projects: [other],
-      email: "unexpected@example.test",
+      profile_public: false,
     });
 
     assert.equal(response.status, 303);
@@ -281,22 +292,23 @@ describe("Public profiles", { concurrency: false }, () => {
     });
 
     assert.equal(users.get(other).display_name, "");
-    assert.equal((await request(`/u/${owner}`)).status, 404);
+    const published = await request(`/profile/${owner}`);
+    assert.equal(published.status, 200);
+    assert.match(await published.text(), /Building a small app/);
 
     const edit = await request("/profile", { cookie: auth.cookie });
     const html = await edit.text();
 
     assert.ok(html.includes("Profile owner님"));
     assert.ok(html.includes('value="Profile owner"'));
+    assert.ok(html.includes("Building a small app"));
+    assert.match(html, /20\s*\/\s*160/);
 
     const preview = await request("/profile/preview", { cookie: auth.cookie });
-
-    assert.equal(preview.status, 200);
-    assert.ok((await preview.text()).includes("Building a small app"));
+    assert.equal(preview.status, 404);
   });
 
   it("escapes public profile text and omits private account data", async () => {
-    users.get(owner).profile_public = true;
     const auth = await authenticated();
     const response = await save(auth, {
       display_name: '<img src=x onerror="alert(1)">',
@@ -305,7 +317,7 @@ describe("Public profiles", { concurrency: false }, () => {
 
     assert.equal(response.status, 303);
 
-    const published = await request(`/u/${owner}`);
+    const published = await request(`/profile/${owner}`);
 
     assert.equal(published.status, 200);
     assert.equal(published.headers.get("cache-control"), "no-store");
@@ -319,49 +331,57 @@ describe("Public profiles", { concurrency: false }, () => {
     assert.ok(html.includes(".gif?size=64"));
 
     for (const hidden of [
-      "private-email@example.test",
       "discord_id",
+      "private@example.test",
       "githubAccessToken",
       "/auth/github/logout",
       "/task/",
     ]) {
       assert.ok(!html.includes(hidden), hidden);
     }
-
-    assert.ok(publicReads.every((filter) => filter.profile_public === true));
   });
 
   it(
-    "preserves stored visibility when the owner edits profile details",
+    "shares every profile regardless of a legacy visibility value",
     async () => {
       const auth = await authenticated();
       const viewer = await authenticated(other);
       const viewAsOther = () =>
-        request(`/u/${owner}`, { cookie: viewer.cookie });
+        request(`/profile/${owner}`, { cookie: viewer.cookie });
 
-      for (const published of [false, true]) {
-        users.get(owner).profile_public = published;
-        const expected = published ? 200 : 404;
+      for (const legacyValue of [undefined, false, true]) {
+        if (legacyValue !== undefined) {
+          users.get(owner).profile_public = legacyValue;
+        }
+
         const edit = await request("/profile", { cookie: auth.cookie });
         const html = await edit.text();
 
         assert.equal(edit.status, 200);
         assert.match(html, /name="display_name"/);
         assert.match(html, /name="bio"/);
+        assert.match(html, /action="\/auth\/github"/);
+        const editorHeader = html.match(
+          /<div class="[^"]*\bcard-header\b[^"]*">([\s\S]*?)<\/div>/,
+        )?.[1];
+
+        assert.ok(editorHeader);
+        assert.match(editorHeader, /프로필 꾸미기/);
+        const publicLink = new RegExp(
+          `<a\\b[^>]*href="/profile/${owner}"[^>]*>\\s*내 프로필\\s*</a>`,
+        );
+
+        assert.match(editorHeader, publicLink);
+        assert.ok(!html.includes("공개 프로필 링크"));
         assert.doesNotMatch(html, /name="profile_public"/);
         assert.doesNotMatch(html, /href="\/profile\/preview"/);
-        assert.doesNotMatch(html, /저장된 프로필 보기/);
+        assert.doesNotMatch(
+          html,
+          /저장된 프로필 보기|이렇게 보여요|data-profile-card/,
+        );
 
-        for (const fields of [
-          {},
-          { profile_public: published ? "0" : "1" },
-          { profile_public: ["1", "0"] },
-        ]) {
-          assert.equal((await save(auth, fields)).status, 303);
-          assert.equal(users.get(owner).profile_public, published);
-          assert.equal((await request(`/u/${owner}`)).status, expected);
-          assert.equal((await viewAsOther()).status, expected);
-        }
+        assert.equal((await request(`/profile/${owner}`)).status, 200);
+        assert.equal((await viewAsOther()).status, 200);
       }
     },
   );
@@ -406,12 +426,12 @@ describe("Public profiles", { concurrency: false }, () => {
       featured_projects: [projectId],
     };
 
-    Object.assign(users.get(owner), legacy, { profile_public: true });
+    Object.assign(users.get(owner), legacy);
     const auth = await authenticated();
 
-    for (const path of ["/profile", "/profile/preview", `/u/${owner}`]) {
+    for (const path of ["/profile", `/profile/${owner}`]) {
       const response = await request(path, {
-        cookie: path.startsWith("/profile") ? auth.cookie : undefined,
+        cookie: path === "/profile" ? auth.cookie : undefined,
       });
 
       assert.equal(response.status, 200);

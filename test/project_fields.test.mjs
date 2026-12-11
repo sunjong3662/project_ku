@@ -580,9 +580,8 @@ describe("Typed project fields", { concurrency: false }, () => {
         assert.ok(html.includes("&lt;script"));
       }
       const user = fixture.state.users.get(ownerId);
-      user.profile_public = true;
       user.featured_projects = [new mongoose.Types.ObjectId(projectId)];
-      const response = await fixture.request(`/u/${ownerId}`);
+      const response = await fixture.request(`/profile/${ownerId}`);
 
       assert.equal(response.status, 200);
 

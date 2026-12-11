@@ -1,26 +1,34 @@
 <%- include('../partials/header', {
   publicBodyClass: 'min-vh-100',
-  breadcrumbs: preview ? [
-    {
-      label: '내 프로필',
-      href: '/profile',
-    },
-    { label: '공개 프로필 미리보기' },
-  ] : undefined,
   headerAction: {
-    label: preview ? '프로필 편집으로' : '로그인',
-    href: preview ? '/profile' : '/login',
+    label: '로그인',
+    href: '/login',
   },
 }) %>
   <main class="container py-7 flex-grow-1">
     <div class="row justify-content-center">
       <div class="col-12 md:col-10 lg:col-8 xl:col-7">
-        <% if (preview) { %>
-          <div class="alert theme-info mb-6" role="status">
-            나에게만 보이는 미리보기입니다. 저장된 내용을 보여줍니다.
+        <section class="card" aria-label="프로필 소개">
+          <div class="card-body align-items-start">
+            <span class="avatar avatar-xl avatar-subtle theme-secondary"
+              aria-hidden="true">
+              <% if (profile.avatarUrl) { %>
+                <img class="avatar-img" src="<%= profile.avatarUrl %>" alt=""
+                  width="64" height="64" referrerpolicy="no-referrer"
+                  data-profile-avatar>
+              <% } %>
+              <span <%= profile.avatarUrl ? 'hidden' : '' %>>
+                <%= Array.from(profile.name)[0] || '?' %>
+              </span>
+            </span>
+            <h1 class="h3 text-break mb-0"><%= profile.name %></h1>
+            <% if (profile.bio) { %>
+              <p class="mb-0 text-break">
+                <%- include('../partials/multiline_text', { text: profile.bio }) %>
+              </p>
+            <% } %>
           </div>
-        <% } %>
-        <%- include('../partials/profile_card', { isPage: true }) %>
+        </section>
       </div>
     </div>
   </main>

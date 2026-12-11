@@ -19,7 +19,7 @@ export const requireLogin = async (
 
   try {
     const user = await User.findById(userId)
-      .select("_id name discord_id avatar display_name bio profile_public")
+      .select("_id name discord_id avatar display_name bio")
       .lean();
 
     if (!user) {

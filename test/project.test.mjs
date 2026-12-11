@@ -9,7 +9,6 @@ import { projectRouter } from "../dist/routers/project_router.js";
 import Project, { projectRepository } from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
-import Scrum from "../dist/models/scrum_model.js";
 
 const userA = "507f1f77bcf86cd799439011";
 const userB = "507f1f77bcf86cd799439012";
@@ -18,12 +17,10 @@ const methods = ["find", "findOne", "create", "findOneAndUpdate", "findOneAndDel
 const originalMethods = Object.fromEntries(methods.map((method) => [method, Project[method]]));
 const originalFindTasks = Task.find;
 const originalDeleteTasks = Task.deleteMany;
-const originalFindScrums = Scrum.find;
 const defaultPlan = "Sketch home page";
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 let legacyReports;
 let activeSession;
-const originalDeleteScrums = Scrum.deleteMany;
 const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
@@ -67,6 +64,16 @@ function installTaskMocks(t) {
       taskRows.set(String(task._id), task.toObject());
     }
   });
+
+  t.mock.method(
+    Project.db.collection("scrums"),
+    "deleteMany",
+    async (filter, options) => {
+      assert.ok(filter.project_id instanceof mongoose.Types.ObjectId);
+
+      assertTransaction(options);
+    },
+  );
 
   const reports = Project.db.collection("scrumweeks");
   t.mock.method(reports, "deleteMany", async (filter, options) => {
@@ -232,8 +239,6 @@ describe("Project CRUD", { concurrency: false }, () => {
 
     legacyReports = new Map();
     taskRows = new Map();
-    Scrum.deleteMany = async () => ({ deletedCount: 0 });
-    Scrum.find = () => ({ sort: () => ({ lean: async () => [] }) });
     Task.find = (filter) => {
       const query = { filter };
       taskQueries.push(query);
@@ -328,8 +333,6 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const method of methods) Project[method] = originalMethods[method];
     Task.find = originalFindTasks;
     Task.deleteMany = originalDeleteTasks;
-    Scrum.deleteMany = originalDeleteScrums;
-    Scrum.find = originalFindScrums;
     Project.db.transaction = originalTransaction;
     User.findById = originalFindUser;
     if (server) {
@@ -1189,50 +1192,25 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (const title of titles) assert.ok(html.includes(title));
     });
 
-    it("keeps legacy weekly reports separate from dated team scrum routes", async (t) => {
+    it("preserves legacy weekly records when viewing the project", async () => {
       const auth = await authenticated();
       const project = seed();
       project.scrum_week = 2;
-      const projectUrl = `/project/${project._id}`;
-      const reportUrl = projectUrl + "/scrum";
       const oldReport = {
         project_id: project._id,
-        week: 2,
         report: "Old form",
-        plan: "Another week",
       };
+
       legacyReports.set("old", oldReport);
-      t.mock.method(Scrum, "create", async () => {
-        assert.fail("The legacy weekly form must not create a dated team scrum");
-      });
 
-      const overview = await request(projectUrl, { cookie: auth.cookie });
-      assert.equal(overview.status, 200);
-      const html = await overview.text();
-      assert.ok(!html.includes("Old form"));
-      assert.ok(!html.includes("Another week"));
+      const page = await request(
+        `/project/${project._id}`,
+        { cookie: auth.cookie },
+      );
 
-      const report = await request(reportUrl, { cookie: auth.cookie });
-      assert.equal(report.status, 200);
-      const reportHtml = await report.text();
-      assert.ok(reportHtml.includes('name="day"'));
-      assert.ok(reportHtml.includes('name="done"'));
-      assert.ok(!reportHtml.includes('name="report"'));
-      assert.ok(!reportHtml.includes('name="plan"'));
-      const submit = await request(reportUrl, {
-        method: "POST",
-        cookie: auth.cookie,
-        form: {
-          _csrf: auth.csrf,
-          week: "2",
-          report: "Old form",
-          plan: "Another week",
-        },
-      });
-
-      assert.equal(submit.status, 400);
+      assert.equal(page.status, 200);
+      assert.ok(!(await page.text()).includes("Old form"));
       assert.equal(project.scrum_week, 2);
-      assert.equal(legacyReports.size, 1);
       assert.deepEqual(legacyReports.get("old"), oldReport);
       assert.equal(taskRows.size, 0);
     });

@@ -56,7 +56,7 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     if (fixture) await fixture.close();
   });
 
-  it("preserves planned weeks and typed fields while members assign, complete and record work", async (t) => {
+  it("preserves planned weeks and typed fields while members assign and complete work", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T08:37:45+09:00") });
     const projectId = await createProject();
     const projectPath = "/project/" + projectId;
@@ -107,18 +107,6 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     assert.equal(task.is_done, true);
     assert.equal(task.scrum_week, 1);
     assert.equal(task.completion_deadline.toISOString(), "2026-12-15T15:00:00.000Z");
-    assert.equal(
-      (
-        await post(projectPath + "/scrum", member, {
-          day: "2026-12-09",
-          done: "첫 주 화면을 완료했습니다.",
-          next: "다음 작업 검토",
-          blockers: "",
-        })
-      ).status,
-      303,
-    );
-    assert.equal(fixture.state.scrums.size, 1);
     assert.equal(tasks.length, 3);
     for (const auth of [owner, member]) {
       const html = await (await fixture.request(projectPath, { cookie: auth.cookie })).text();
@@ -145,7 +133,7 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     );
   });
 
-  it("protects the last task in every planned week while retaining independently authored scrum history", async () => {
+  it("protects the last task in every planned week", async () => {
     const projectId = await createProject();
     const projectPath = "/project/" + projectId;
     await join(projectPath);
@@ -155,11 +143,6 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     const first = tasks[0],
       lastInFirstWeek = tasks[1],
       onlyInSecondWeek = tasks[2];
-    assert.equal(
-      (await post(projectPath + "/scrum", member, { day: "2026-12-09", done: "첫 주 계획 점검" }))
-        .status,
-      303,
-    );
     assert.equal((await post(`/task/${first._id}?_method=DELETE`, member)).status, 303);
     assert.equal((await post(`/task/${lastInFirstWeek._id}?_method=DELETE`, member)).status, 409);
     assert.equal((await post(`/task/${onlyInSecondWeek._id}?_method=DELETE`, owner)).status, 409);
@@ -170,11 +153,9 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       remaining.map((task) => task.scrum_week),
       [1, 2],
     );
-    assert.equal(fixture.state.scrums.size, 1);
     assert.equal((await post(projectPath + "/leave", member)).status, 303);
-    assert.equal(fixture.state.scrums.size, 1);
     assert.equal(
-      (await fixture.request(projectPath + "/scrum", { cookie: member.cookie })).status,
+      (await fixture.request(projectPath, { cookie: member.cookie })).status,
       404,
     );
   });

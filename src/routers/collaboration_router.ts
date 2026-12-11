@@ -11,13 +11,6 @@ import {
   removeMember,
   leaveProject,
 } from "../controllers/team_controller.js";
-import {
-  showScrum,
-  createScrum,
-  editScrumPage,
-  updateScrum,
-  deleteScrum,
-} from "../controllers/scrum_controller.js";
 
 export const collaborationRouter = Router();
 // /project 아래 요청은 부모 projectRouter의 로그인·CSRF 검사를 먼저 거칩니다.
@@ -41,11 +34,6 @@ collaborationRouter.post(
   removeMember,
 );
 collaborationRouter.post("/project/:id/leave", requireProjectMember, leaveProject);
-collaborationRouter.get("/project/:id/scrum", requireProjectMember, showScrum);
-collaborationRouter.post("/project/:id/scrum", requireProjectMember, createScrum);
-collaborationRouter.get("/project/:id/scrum/:scrumId/edit", requireProjectMember, editScrumPage);
-collaborationRouter.put("/project/:id/scrum/:scrumId", requireProjectMember, updateScrum);
-collaborationRouter.delete("/project/:id/scrum/:scrumId", requireProjectMember, deleteScrum);
 collaborationRouter.get("/invite/:token", rememberInvite, requireLogin, showInvite);
 collaborationRouter.post(
   "/invite/:token",

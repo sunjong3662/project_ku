@@ -1,5 +1,5 @@
 <nav class="nav nav-tabs mb-5" aria-label="프로젝트 메뉴">
-  <% for (const [key, path, label] of [['overview', '', '개요'], ['tasks', '/tasks', '작업'], ['scrum', '/scrum', '스크럼'], ['members', '/members', '구성원']]) { %>
+  <% for (const [key, path, label] of [['overview', '', '개요'], ['tasks', '/tasks', '작업'], ['members', '/members', '구성원']]) { %>
   <a href="/project/<%= project._id %><%= path %>" class="nav-link <%= tab === key ? 'active' : '' %>" <%- tab === key ? 'aria-current="page"' : '' %>><%= label %></a>
   <% } %>
 </nav>

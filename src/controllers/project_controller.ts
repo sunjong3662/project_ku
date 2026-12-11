@@ -8,7 +8,6 @@ import {
   parseWeekPlan,
   weekDeadline,
 } from "../module/project_weeks.js";
-import Scrum from "../models/scrum_model.js";
 import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
 import {
   projectFieldInputs,
@@ -396,8 +395,8 @@ export async function deleteProject(req: Request, res: Response) {
     if (!project) return false;
     const related = { project_id: project._id };
     await Task.deleteMany(related, { session });
-    await Scrum.deleteMany(related, { session });
     // 이전 버전에서 저장한 보고 기록도 이 프로젝트를 삭제할 때 함께 정리한다.
+    await Project.db.collection("scrums").deleteMany(related, { session });
     await Project.db.collection("scrumweeks").deleteMany(related, { session });
     return true;
   });

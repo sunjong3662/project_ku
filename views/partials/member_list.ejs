@@ -24,7 +24,7 @@
           <form class="mt-4 border-top pt-4" method="post" action="/project/<%= project._id %>/members/<%= person.id %>/remove">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <p><strong><%= person.name %></strong>님을 프로젝트에서 내보낼까요?</p>
-            <p class="fg-secondary">참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다. 작성한 스크럼은 남습니다.</p>
+            <p class="fg-secondary">참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다.</p>
             <div class="d-flex flex-wrap justify-content-end gap-3">
               <button class="btn-outline theme-secondary" type="button" data-close-confirmation>취소</button>
               <button class="btn-solid theme-danger" type="submit">내보내기 확인</button>

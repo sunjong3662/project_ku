@@ -9,7 +9,6 @@ import taskRouter from "../../dist/routers/task_router.js";
 import User from "../../dist/models/user_model.js";
 import Project from "../../dist/models/project_model.js";
 import Task from "../../dist/models/task_model.js";
-import Scrum from "../../dist/models/scrum_model.js";
 import { parseProjectCreationForm } from "../../dist/middlewares/project_form_parser.js";
 
 export const ownerId = "507f1f77bcf86cd799439011";
@@ -91,12 +90,12 @@ export async function startTeamFixture({ port = 0 } = {}) {
     users: new Map(),
     projects: new Map(),
     tasks: new Map(),
-    scrums: new Map(),
+    legacyScrums: new Map(),
     legacyReports: new Map(),
     writes: [],
     queries: [],
     beforeLock: null,
-    failScrumDelete: false,
+    failLegacyDelete: false,
   };
   const restores = [];
   function mock(object, name, fn) {
@@ -118,7 +117,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
       _id: projectId,
       owner_id: ownerId,
       title: "팀 협업 확인",
-      description: "초대부터 작업과 스크럼까지 확인하는 분리된 테스트 프로젝트입니다.",
+      description: "팀 초대와 작업을 확인하는 분리된 테스트 프로젝트입니다.",
       git_repo: "",
     }).toObject(),
     __v: 0,
@@ -130,7 +129,6 @@ export async function startTeamFixture({ port = 0 } = {}) {
     [User, state.users],
     [Project, state.projects],
     [Task, state.tasks],
-    [Scrum, state.scrums],
   ]) {
     const getRows = (filter) => [...map.values()].filter((record) => matches(record, filter));
     function query(get) {
@@ -196,7 +194,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
         const row = { ...document.toObject(), __v: 0 };
         if (model === Project)
           Object.assign(row, { created_at: new Date(), updated_at: new Date() });
-        if (model === Task || model === Scrum)
+        if (model === Task)
           Object.assign(row, { createdAt: new Date(), updatedAt: new Date() });
         map.set(String(row._id), row);
         created.push(copy(row));
@@ -237,22 +235,27 @@ export async function startTeamFixture({ port = 0 } = {}) {
       return { modifiedCount: rows.length };
     });
     mock(model, "deleteMany", async (filter) => {
-      if (model === Scrum && state.failScrumDelete)
-        throw new Error("synthetic scrum deletion failure");
       const rows = getRows(filter);
       rows.forEach((row) => map.delete(String(row._id)));
       return { deletedCount: rows.length };
     });
   }
-  mock(Project.db.collection("scrumweeks"), "deleteMany", async (filter) => {
-    const rows = [...state.legacyReports.entries()].filter(([, row]) => matches(row, filter));
-    for (const [key] of rows) state.legacyReports.delete(key);
-    return { deletedCount: rows.length };
-  });
+  for (const [collection, rows] of [
+    ["scrums", state.legacyScrums],
+    ["scrumweeks", state.legacyReports],
+  ]) {
+    mock(Project.db.collection(collection), "deleteMany", async (filter) => {
+      if (state.failLegacyDelete) throw new Error("legacy cleanup failed");
+      const selected = [...rows].filter(([, row]) => matches(row, filter));
+      for (const [key] of selected) rows.delete(key);
+      return { deletedCount: selected.length };
+    });
+
+  }
   let transactionQueue = Promise.resolve();
   mock(Project.db, "transaction", (callback) => {
     const result = transactionQueue.then(async () => {
-      const maps = [state.projects, state.tasks, state.scrums, state.legacyReports];
+      const maps = [state.projects, state.tasks, state.legacyScrums, state.legacyReports];
       const before = maps.map((map) => [...map.entries()].map(([id, row]) => [id, copy(row)]));
       try {
         return await callback({ fixture: true });

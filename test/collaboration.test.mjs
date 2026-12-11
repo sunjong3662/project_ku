@@ -9,7 +9,6 @@ import {
   projectId,
   attachCompletionEvidence,
 } from "./helpers/team_fixture.mjs";
-import { validDay, weekStart, moveDay } from "../dist/module/scrum_module.js";
 
 let fixture, owner, member, outsider;
 const path = `/project/${projectId}`;
@@ -41,18 +40,6 @@ async function createTask(auth = member, assignee = memberId) {
   assert.equal(response.status, 303);
   return [...fixture.state.tasks.values()].at(-1);
 }
-async function createScrum(auth, extra = {}) {
-  const response = await post(path + "/scrum", auth, {
-    day: "2026-12-09",
-    done: "진행한 작업",
-    next: "다음 작업",
-    blockers: "",
-    ...extra,
-  });
-  assert.equal(response.status, 303);
-  return [...fixture.state.scrums.values()].at(-1);
-}
-
 describe("Team collaboration", { concurrency: false }, () => {
   beforeEach(async () => {
     fixture = await startTeamFixture();
@@ -64,7 +51,7 @@ describe("Team collaboration", { concurrency: false }, () => {
     if (fixture) await fixture.close();
   });
 
-  it("keeps legacy projects private and blocks outsiders before task or scrum access", async () => {
+  it("keeps legacy projects private and blocks outsiders before task access", async () => {
     const hidden = await (await fixture.request("/projects", { cookie: outsider.cookie })).text();
     assert.ok(!hidden.includes("팀 협업 확인"));
     for (const endpoint of [
@@ -72,7 +59,6 @@ describe("Team collaboration", { concurrency: false }, () => {
       path + "/tasks",
       path + "/task",
       path + "/members",
-      path + "/scrum",
     ]) {
       assert.equal(
         (await fixture.request(endpoint, { cookie: outsider.cookie })).status,
@@ -81,10 +67,6 @@ describe("Team collaboration", { concurrency: false }, () => {
       );
       assert.equal((await fixture.request(endpoint)).status, 302, endpoint);
     }
-    assert.equal(
-      (await post(path + "/scrum", outsider, { day: "2026-12-09", done: "forged" })).status,
-      404,
-    );
     assert.equal((await fixture.request("/invite/invalid")).status, 404);
     assert.equal(fixture.state.writes.length, 0);
   });
@@ -194,72 +176,9 @@ describe("Team collaboration", { concurrency: false }, () => {
     assert.equal((await fixture.request(path + "/edit", { cookie: member.cookie })).status, 404);
   });
 
-  it("shares dated scrum records while allowing only the author to edit or delete", async () => {
-    await join();
-    const first = await createScrum(member, {
-      done: "<script>team()</script>",
-      author_id: ownerId,
-    });
-    await createScrum(owner, { done: "소유자 기록" });
-    assert.equal(String(first.author_id), memberId);
-    const html = await (
-      await fixture.request(path + "/scrum?week=2026-12-09", { cookie: owner.cookie })
-    ).text();
-    assert.ok(
-      html.includes("&lt;script&gt;team()&lt;/script&gt;") && !html.includes("<script>team()"),
-    );
-    assert.ok(html.includes("소유자 기록") && html.includes("테스트 참여자"));
-    const recordPath = path + `/scrum/${first._id}`;
-    assert.equal((await post(recordPath, owner, { _method: "DELETE" })).status, 404);
-    assert.equal(
-      (
-        await post(recordPath, owner, {
-          _method: "PUT",
-          day: "2026-12-09",
-          done: "overwrite",
-          version: "0",
-        })
-      ).status,
-      404,
-    );
-    const update = { _method: "PUT", day: "2026-12-09", done: "수정한 기록", version: "0" };
-    assert.equal((await post(recordPath, member, update)).status, 303);
-    assert.equal((await post(recordPath, member, update)).status, 409);
-    assert.equal((await post(recordPath, member, { _method: "DELETE" })).status, 303);
-    assert.equal(fixture.state.scrums.size, 1);
-  });
-
-  it("rejects invalid scrum dates, fields and cross-session CSRF", async () => {
-    await join();
-    for (const values of [
-      { day: "2026-02-30", done: "text" },
-      { day: "2026-12-09" },
-      { day: "2026-12-09", done: "x".repeat(1001) },
-      { day: "2026-12-09", blockers: "x".repeat(501) },
-    ]) {
-      assert.equal((await post(path + "/scrum", member, values)).status, 400);
-    }
-    assert.equal(
-      (
-        await post(path + "/scrum", member, {
-          _csrf: owner.csrf,
-          day: "2026-12-09",
-          done: "forged",
-        })
-      ).status,
-      403,
-    );
-    assert.equal(
-      (await fixture.request(path + "/scrum?week=invalid", { cookie: member.cookie })).status,
-      400,
-    );
-    assert.equal(fixture.state.scrums.size, 0);
-  });
-
   it("removes access and assignment together and prevents rejoining with the old link", async () => {
     const oldLink = await join();
     const task = await createTask();
-    await createScrum(member);
     assert.equal((await post(path + `/members/${memberId}/remove`, owner)).status, 303);
     assert.equal(task.assignee_id, null);
     assert.equal((await fixture.request(path, { cookie: member.cookie })).status, 404);
@@ -268,18 +187,15 @@ describe("Team collaboration", { concurrency: false }, () => {
       404,
     );
     assert.equal((await post(oldLink, member)).status, 404);
-    assert.equal(fixture.state.scrums.size, 1);
     assert.equal((await post(path + "/leave", owner)).status, 403);
   });
 
-  it("lets a member leave without deleting shared work or scrum history", async () => {
+  it("lets a member leave without deleting shared work", async () => {
     await join();
     const task = await createTask();
-    await createScrum(member);
     assert.equal((await post(path + "/leave", member)).status, 303);
     assert.equal(task.assignee_id, null);
     assert.equal(fixture.state.tasks.size, 1);
-    assert.equal(fixture.state.scrums.size, 1);
     assert.equal((await fixture.request(path, { cookie: member.cookie })).status, 404);
   });
 
@@ -312,28 +228,20 @@ describe("Team collaboration", { concurrency: false }, () => {
     assert.equal(task.__v, 0);
   });
 
-  it("rolls back all children on project deletion failure and removes scrums on success", async () => {
+  it("rolls back all children on project deletion failure and removes legacy reports on success", async () => {
     await join();
     await createTask();
-    await createScrum(member);
-    fixture.state.failScrumDelete = true;
+    fixture.state.legacyScrums.set("old", { project_id: projectId });
+    fixture.state.failLegacyDelete = true;
     assert.equal((await post(path, owner, { _method: "DELETE" })).status, 500);
     assert.equal(fixture.state.projects.size, 1);
     assert.equal(fixture.state.tasks.size, 1);
-    assert.equal(fixture.state.scrums.size, 1);
-    fixture.state.failScrumDelete = false;
+    assert.equal(fixture.state.legacyScrums.size, 1);
+    fixture.state.failLegacyDelete = false;
     assert.equal((await post(path, owner, { _method: "DELETE" })).status, 303);
     assert.equal(
-      fixture.state.projects.size + fixture.state.tasks.size + fixture.state.scrums.size,
+      fixture.state.projects.size + fixture.state.tasks.size + fixture.state.legacyScrums.size,
       0,
     );
   });
-});
-
-it("groups scrum weeks by Monday and validates calendar dates", () => {
-  assert.equal(validDay("2026-02-30"), false);
-  assert.equal(validDay("2028-02-29"), true);
-  assert.equal(weekStart("2026-12-13"), "2026-12-07");
-  assert.equal(weekStart("2026-12-14"), "2026-12-14");
-  assert.equal(moveDay("2026-12-31", 1), "2027-01-01");
 });

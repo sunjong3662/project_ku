@@ -16,10 +16,15 @@ const original = {
   update: User.findOneAndUpdate,
   projects: Project.find,
 };
-let server, baseUrl, users, projects, writes, publicReads;
+
+let server, baseUrl, users, writes, publicReads;
 
 async function request(path, { cookie, form, json, ...options } = {}) {
-  const headers = { ...options.headers, ...(cookie ? { cookie } : {}) };
+  const headers = {
+    ...options.headers,
+    ...(cookie ? { cookie } : {}),
+  };
+
   let body;
   if (form) {
     body = new URLSearchParams(form);
@@ -29,16 +34,31 @@ async function request(path, { cookie, form, json, ...options } = {}) {
     body = JSON.stringify(json);
     headers["content-type"] = "application/json";
   }
-  return fetch(baseUrl + path, { ...options, headers, body, redirect: "manual" });
+  return fetch(baseUrl + path, {
+    ...options,
+    headers,
+    body,
+    redirect: "manual",
+  });
+
 }
 
-async function authenticated() {
-  const login = await request("/__test/login", { method: "POST" });
+async function authenticated(id = owner) {
+  const login = await request("/__test/login", {
+    method: "POST",
+    form: { id },
+  });
+
   const cookie = login.headers.getSetCookie()[0].split(";", 1)[0];
   const html = await (await request("/profile", { cookie })).text();
   const csrf = html.match(/name="_csrf" value="([a-f0-9]+)"/)?.[1];
+
   assert.match(csrf, /^[a-f0-9]{64}$/);
-  return { cookie, csrf };
+  return {
+    cookie,
+    csrf,
+  };
+
 }
 
 async function save(auth, values = {}) {
@@ -49,25 +69,10 @@ async function save(auth, values = {}) {
       _csrf: auth.csrf,
       display_name: "Profile owner",
       bio: "Building a small app",
-      interests: "웹, 디자인",
-      website: "https://example.test/about",
-      profile_theme: "blue",
-      featured_projects: [],
       ...values,
     },
   });
-}
 
-function addProject(userId, title) {
-  const project = {
-    _id: new mongoose.Types.ObjectId(),
-    owner_id: new mongoose.Types.ObjectId(userId),
-    title,
-    description: `Description of ${title}`,
-    git_repo: "example/project",
-  };
-  projects.push(project);
-  return String(project._id);
 }
 
 describe("Public profiles", { concurrency: false }, () => {
@@ -83,13 +88,22 @@ describe("Public profiles", { concurrency: false }, () => {
           email: "private-email@example.test",
         }).toObject(),
       ],
+      [
+        other,
+        new User({
+          _id: other,
+          discord_id: "223456789012345678",
+          name: "Other user",
+        }).toObject(),
+      ],
     ]);
-    projects = [];
+
     writes = [];
     publicReads = [];
     User.findById = (id) => ({
       select: () => ({ lean: async () => users.get(String(id)) || null }),
     });
+
     User.findOne = (filter) => ({
       select: () => ({
         lean: async () => {
@@ -99,48 +113,68 @@ describe("Public profiles", { concurrency: false }, () => {
         },
       }),
     });
+
     User.findOneAndUpdate = async (filter, update, options) => {
-      writes.push({ filter, update, options });
+      writes.push({
+        filter,
+        update,
+        options,
+      });
+
       const user = users.get(String(filter._id));
       if (!user) return null;
-      const updated = new User({ ...user, ...update.$set });
+      const updated = new User({
+        ...user,
+        ...update.$set,
+      });
+
       await updated.validate();
-      users.set(String(filter._id), updated.toObject());
+      users.set(String(filter._id), {
+        ...user,
+        ...updated.toObject(),
+      });
+
       return updated;
     };
-    Project.find = (filter) => {
-      const result = projects.filter(
-        (project) =>
-          String(project.owner_id) === String(filter.owner_id) &&
-          (!filter._id || filter._id.$in.map(String).includes(String(project._id))),
-      );
-      const query = { select: () => query, sort: () => query, lean: async () => result };
-      return query;
-    };
+
+    Project.find = () => assert.fail("Profiles must not query projects");
+
     const app = express();
     app.set("view engine", "ejs");
     app.set("views", fileURLToPath(new URL("../views", import.meta.url)));
     app.use(express.urlencoded({ extended: false }));
     app.use(express.json());
     app.use(
-      session({ secret: "isolated-profile-test-secret", resave: false, saveUninitialized: false }),
+      session({
+        secret: "isolated-profile-test-secret",
+        resave: false,
+        saveUninitialized: false,
+      }),
     );
+
     app.use((req, res, next) => {
       res.locals.currentUser = null;
       res.locals.csrfToken = "";
       next();
     });
+
     app.post("/__test/login", (req, res) => {
-      req.session.userId = owner;
+      req.session.userId = req.body.id;
       res.sendStatus(204);
     });
+
     app.use(authRouter);
-    app.use((error, req, res, next) => res.status(500).send("Test request failed"));
+    app.use((error, req, res, next) =>
+      res.status(500).send("Test request failed"),
+    );
+
     server = await new Promise((resolve) => {
       const started = app.listen(0, "127.0.0.1", () => resolve(started));
     });
+
     baseUrl = `http://127.0.0.1:${server.address().port}`;
   });
+
   afterEach(async () => {
     User.findById = original.findById;
     User.findOne = original.findOne;
@@ -149,136 +183,251 @@ describe("Public profiles", { concurrency: false }, () => {
     if (server) await new Promise((resolve) => server.close(resolve));
   });
 
-  it("defaults to private and requires login and CSRF for editing", async () => {
-    assert.equal(users.get(owner).profile_public, false);
-    for (const path of ["/profile", "/profile/preview"]) {
-      assert.equal((await request(path)).headers.get("location"), "/login");
-    }
-    assert.equal(
-      (await request("/profile", { method: "POST", form: {} })).headers.get("location"),
-      "/login",
-    );
-    assert.equal((await request(`/u/${owner}`)).status, 404);
-    assert.equal((await request("/u/invalid-id")).status, 404);
-    const auth = await authenticated();
-    assert.equal(
-      (await request("/profile", { method: "POST", cookie: auth.cookie, form: {} })).status,
-      403,
-    );
-    assert.equal(writes.length, 0);
-  });
+  it(
+    "defaults to private and requires login and CSRF for editing",
+    async () => {
+      assert.equal(users.get(owner).profile_public, false);
 
-  it("persists customization for the session owner while keeping it private", async () => {
+      for (const path of ["/profile", "/profile/preview"]) {
+        assert.equal((await request(path)).headers.get("location"), "/login");
+      }
+
+      assert.equal(
+        (
+          await request("/profile", {
+            method: "POST",
+            form: {},
+          })
+        ).headers.get("location"),
+        "/login",
+      );
+
+      assert.equal((await request(`/u/${owner}`)).status, 404);
+      assert.equal((await request("/u/invalid-id")).status, 404);
+
+      const auth = await authenticated();
+
+      assert.equal(
+        (
+          await request("/profile", {
+            method: "POST",
+            cookie: auth.cookie,
+            form: {},
+          })
+        ).status,
+        403,
+      );
+
+      assert.equal(writes.length, 0);
+    },
+  );
+
+  it(
+    "shows the current page in the workspace and public header breadcrumbs",
+    async () => {
+      const auth = await authenticated();
+
+      for (const [path, label] of [
+        ["/profile", "내 프로필"],
+        ["/profile/preview", "공개 프로필 미리보기"],
+      ]) {
+        const response = await request(path, { cookie: auth.cookie });
+
+        assert.equal(response.status, 200);
+
+        const html = await response.text();
+        const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+        const navPattern = /<nav aria-label="현재 위치"[^>]*>([\s\S]*?)<\/nav>/;
+        const trail = header?.match(navPattern)?.[1];
+
+        assert.ok(trail, path);
+
+        const currentPages = [
+          ...trail.matchAll(/aria-current="page"[^>]*>(.*?)<\/li>/gs),
+        ];
+
+        const labels = currentPages.map((match) =>
+          match[1].replace(/<[^>]+>/g, "").trim(),
+        );
+
+        assert.deepEqual(labels, [label]);
+      }
+    },
+  );
+
+  it("updates only the session owner's supported fields", async () => {
     const auth = await authenticated();
-    const project = addProject(owner, "My selected project");
     const response = await save(auth, {
       _id: other,
-      featured_projects: [project],
-      interests: "웹, 디자인, 웹",
+      interests: "옛 관심 분야",
+      website: "https://example.test/old",
+      profile_theme: "violet",
+      featured_projects: [other],
+      email: "unexpected@example.test",
     });
+
     assert.equal(response.status, 303);
     assert.equal(response.headers.get("location"), "/profile?saved=1");
+    assert.equal(writes.length, 1);
     assert.equal(writes[0].filter._id, owner);
     assert.equal(writes[0].options.runValidators, true);
-    assert.deepEqual(users.get(owner).interests, ["웹", "디자인"]);
-    assert.equal(users.get(owner).profile_public, false);
+    assert.deepEqual(writes[0].update, {
+      $set: {
+        display_name: "Profile owner",
+        bio: "Building a small app",
+      },
+    });
+
+    assert.equal(users.get(other).display_name, "");
     assert.equal((await request(`/u/${owner}`)).status, 404);
-    const html = await (await request("/profile", { cookie: auth.cookie })).text();
+
+    const edit = await request("/profile", { cookie: auth.cookie });
+    const html = await edit.text();
+
     assert.ok(html.includes("Profile owner님"));
     assert.ok(html.includes('value="Profile owner"'));
+
     const preview = await request("/profile/preview", { cookie: auth.cookie });
+
     assert.equal(preview.status, 200);
-    assert.ok((await preview.text()).includes("My selected project"));
+    assert.ok((await preview.text()).includes("Building a small app"));
   });
 
-  it("publishes only chosen profile fields and owned, selected projects", async () => {
+  it("escapes public profile text and omits private account data", async () => {
+    users.get(owner).profile_public = true;
     const auth = await authenticated();
-    const first = addProject(owner, "Selected first");
-    const second = addProject(owner, "Selected second");
-    addProject(owner, "HIDDEN_UNSELECTED_PROJECT");
-    const foreign = addProject(other, "HIDDEN_OTHER_OWNER_PROJECT");
-    assert.equal(
-      (
-        await save(auth, {
-          profile_public: "1",
-          featured_projects: [second, first],
-          display_name: '<img src=x onerror="alert(1)">',
-          bio: "<script>private()</script>",
-        })
-      ).status,
-      303,
-    );
-    // A stale or corrupted selection still cannot expose another owner's project.
-    users.get(owner).featured_projects.push(new mongoose.Types.ObjectId(foreign));
-    const response = await request(`/u/${owner}`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.equal(response.headers.get("set-cookie"), null);
-    const html = await response.text();
+    const response = await save(auth, {
+      display_name: '<img src=x onerror="alert(1)">',
+      bio: "<script>private()</script>",
+    });
+
+    assert.equal(response.status, 303);
+
+    const published = await request(`/u/${owner}`);
+
+    assert.equal(published.status, 200);
+    assert.equal(published.headers.get("cache-control"), "no-store");
+    assert.equal(published.headers.get("set-cookie"), null);
+
+    const html = await published.text();
+
     assert.ok(html.includes("&lt;img src=x"));
     assert.ok(html.includes("&lt;script&gt;private()&lt;/script&gt;"));
     assert.ok(!html.includes("<script>private()"));
-    assert.ok(html.indexOf("Selected second") < html.indexOf("Selected first"));
+    assert.ok(html.includes(".gif?size=64"));
+
     for (const hidden of [
-      "HIDDEN_UNSELECTED_PROJECT",
-      "HIDDEN_OTHER_OWNER_PROJECT",
       "private-email@example.test",
       "discord_id",
       "githubAccessToken",
       "/logout-github",
       "/task/",
-    ])
+    ]) {
       assert.ok(!html.includes(hidden), hidden);
-    assert.ok(html.includes(".gif?size=64"));
-    assert.ok(html.includes('rel="noopener noreferrer"'));
+    }
+
     assert.ok(publicReads.every((filter) => filter.profile_public === true));
   });
 
-  it("stops anonymous access immediately when the owner disables publication", async () => {
-    const auth = await authenticated();
-    await save(auth, { profile_public: "1" });
-    assert.equal((await request(`/u/${owner}`)).status, 200);
-    await save(auth);
-    assert.equal((await request(`/u/${owner}`)).status, 404);
-    assert.equal((await request("/profile/preview", { cookie: auth.cookie })).status, 200);
-  });
+  it(
+    "preserves stored visibility when the owner edits profile details",
+    async () => {
+      const auth = await authenticated();
+      const viewer = await authenticated(other);
+      const viewAsOther = () =>
+        request(`/u/${owner}`, { cookie: viewer.cookie });
 
-  it("rejects invalid fields and unsafe URLs without writing", async () => {
+      for (const published of [false, true]) {
+        users.get(owner).profile_public = published;
+        const expected = published ? 200 : 404;
+        const edit = await request("/profile", { cookie: auth.cookie });
+        const html = await edit.text();
+
+        assert.equal(edit.status, 200);
+        assert.match(html, /name="display_name"/);
+        assert.match(html, /name="bio"/);
+        assert.doesNotMatch(html, /name="profile_public"/);
+        assert.doesNotMatch(html, /href="\/profile\/preview"/);
+        assert.doesNotMatch(html, /저장된 프로필 보기/);
+
+        for (const fields of [
+          {},
+          { profile_public: published ? "0" : "1" },
+          { profile_public: ["1", "0"] },
+        ]) {
+          assert.equal((await save(auth, fields)).status, 303);
+          assert.equal(users.get(owner).profile_public, published);
+          assert.equal((await request(`/u/${owner}`)).status, expected);
+          assert.equal((await viewAsOther()).status, expected);
+        }
+      }
+    },
+  );
+
+  it("rejects invalid profile input without writing", async () => {
     const auth = await authenticated();
     for (const fields of [
       { bio: "x".repeat(161) },
       { display_name: "x".repeat(33) },
-      { interests: "a,b,c,d,e,f" },
-      { interests: "x".repeat(16) },
-      { website: "javascript:alert(1)" },
-      { website: "https://user:password@example.test" },
-      { website: { href: "https://example.test" } },
-      { profile_theme: "url(https://example.test)" },
-      { profile_public: ["1", "0"] },
+      { bio: ["not a string"] },
+      { display_name: { name: "nested" } },
     ]) {
-      assert.equal((await save(auth, fields)).status, 400, JSON.stringify(fields));
+      const response = await save(auth, fields);
+
+      assert.equal(response.status, 400, JSON.stringify(fields));
+      assert.match(await response.text(), /role="alert"/);
     }
+
     assert.equal(writes.length, 0);
   });
 
-  it("rejects other owners, malformed IDs and more than three featured projects", async () => {
+  it("ignores obsolete POST fields even if they are malformed", async () => {
     const auth = await authenticated();
-    const foreign = addProject(other, "Other project");
-    const own = Array.from({ length: 4 }, (_, i) => addProject(owner, `Own ${i}`));
-    for (const selected of [[foreign], ["not-an-id"], own, [{}]]) {
-      assert.equal((await save(auth, { featured_projects: selected })).status, 400);
-    }
-    assert.equal(writes.length, 0);
+    const response = await save(auth, {
+      interests: ["legacy"],
+      website: { href: "https://example.test" },
+      profile_theme: "unsupported",
+      featured_projects: ["invalid-id"],
+    });
+
+    assert.equal(response.status, 303);
+    assert.equal(writes.length, 1);
+    assert.equal(users.get(owner).bio, "Building a small app");
   });
 
-  it("does not render an unsafe website or theme from legacy data", async () => {
-    const user = users.get(owner);
-    user.profile_public = true;
-    user.website = "javascript:alert(1)";
-    user.profile_theme = 'green" onmouseover="alert(1)';
-    const html = await (await request(`/u/${owner}`)).text();
-    assert.ok(!html.includes("javascript:"));
-    assert.ok(!html.includes("onmouseover"));
-    assert.ok(html.includes('data-theme="green"'));
+  it("hides stored legacy data on all profile pages", async () => {
+    const projectId = new mongoose.Types.ObjectId();
+    const legacy = {
+      interests: ["LEGACY_INTEREST"],
+      website: "https://legacy.example.test/private-page",
+      profile_theme: "violet",
+      featured_projects: [projectId],
+    };
+
+    Object.assign(users.get(owner), legacy, { profile_public: true });
+    const auth = await authenticated();
+
+    for (const path of ["/profile", "/profile/preview", `/u/${owner}`]) {
+      const response = await request(path, {
+        cookie: path.startsWith("/profile") ? auth.cookie : undefined,
+      });
+
+      assert.equal(response.status, 200);
+      const html = await response.text();
+
+      for (const item of [
+        ...Object.keys(legacy).map((name) => `name="${name}"`),
+        ...legacy.interests,
+        legacy.website,
+        String(projectId),
+        'data-theme="violet"',
+        "대표 프로젝트",
+        "배너 색",
+        "관심 분야",
+        "개인 링크",
+      ]) {
+        assert.ok(!html.includes(item), path + " " + item);
+      }
+    }
   });
 });

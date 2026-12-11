@@ -1,49 +1,32 @@
-<%- include('../partials/head') %>
-<body class="min-vh-100 d-flex flex-column">
-  <header class="navbar border-bottom">
-    <div class="container">
-      <a class="navbar-brand d-inline-flex align-items-center gap-3" href="/login">
-        <img class="rounded-2" src="/images/project-ku-icon.png" alt=""
-          width="32" height="32">
-        <span>Project: KU</span>
-      </a>
-      <a class="btn-outline theme-secondary" href="<%= preview ? '/profile' : '/login' %>"><%= preview ? '프로필 편집으로' : '로그인' %></a>
-    </div>
-  </header>
+<%- include('../partials/header', {
+  publicBodyClass: 'min-vh-100',
+  breadcrumbs: preview ? [
+    {
+      label: '내 프로필',
+      href: '/profile',
+    },
+    { label: '공개 프로필 미리보기' },
+  ] : undefined,
+  headerAction: {
+    label: preview ? '프로필 편집으로' : '로그인',
+    href: preview ? '/profile' : '/login',
+  },
+}) %>
   <main class="container py-7 flex-grow-1">
     <div class="row justify-content-center">
       <div class="col-12 md:col-10 lg:col-8 xl:col-7">
         <% if (preview) { %>
-          <div class="alert theme-info mb-6" role="status">나에게만 보이는 미리보기입니다. 저장된 내용을 보여줍니다.</div>
+          <div class="alert theme-info mb-6" role="status">
+            나에게만 보이는 미리보기입니다. 저장된 내용을 보여줍니다.
+          </div>
         <% } %>
-        <%- include('../partials/profile_card', { profile, isPage: true }) %>
-        <% if (projects.length) { %>
-          <section class="mt-7" aria-labelledby="featuredProjectsTitle">
-            <h2 class="h4 mb-4" id="featuredProjectsTitle">
-              대표 프로젝트 <span class="badge"><%= projects.length %></span>
-            </h2>
-            <div class="list-group">
-              <% for (const project of projects) { %>
-                <article class="list-group-item d-grid gap-3">
-                  <h3 class="h5 text-break mb-0"><%= project.title %></h3>
-                  <% if (project.description) { %>
-                    <p class="text-break mb-0"><%- include('../partials/multiline_text', { text: project.description }) %></p>
-                  <% } %>
-                  <% if (project.git_repo) { %>
-                    <a class="text-break" href="https://github.com/<%= project.git_repo %>"
-                      target="_blank" rel="noopener noreferrer"><%= project.git_repo %> ↗</a>
-                  <% } %>
-                </article>
-              <% } %>
-            </div>
-          </section>
-        <% } %>
+        <%- include('../partials/profile_card', { isPage: true }) %>
       </div>
     </div>
   </main>
   <footer class="border-top py-4">
     <div class="container small fg-secondary">Project: KU</div>
   </footer>
-  <script type="module" src="/js/profile-avatar.js"></script>
+  <script type="module" src="/js/profile_avatar.js"></script>
 </body>
 </html>

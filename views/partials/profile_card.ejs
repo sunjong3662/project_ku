@@ -1,37 +1,25 @@
-<%
-  const bannerColors = {
-    green: 'bg-subtle-success',
-    blue: 'bg-subtle-primary',
-    violet: 'bg-subtle-accent',
-  };
-%>
-<section class="card" data-profile-card data-theme="<%= profile.theme %>"
-  aria-label="프로필 소개">
-  <div class="card-header py-5 <%= bannerColors[profile.theme] %>"
-    <% if (!isPage) { %>data-banner-colors="<%= JSON.stringify(bannerColors) %>"<% } %>>
-    <span class="avatar avatar-xl avatar-subtle theme-secondary" aria-hidden="true">
+<section class="card" data-profile-card aria-label="프로필 소개">
+  <div class="card-body align-items-start">
+    <span class="avatar avatar-xl avatar-subtle theme-secondary"
+      aria-hidden="true">
       <% if (profile.avatarUrl) { %>
         <img class="avatar-img" src="<%= profile.avatarUrl %>" alt=""
-          width="64" height="64" referrerpolicy="no-referrer" data-profile-avatar>
+          width="64" height="64"
+          referrerpolicy="no-referrer"
+          data-profile-avatar>
       <% } %>
-      <span data-avatar-fallback <%= profile.avatarUrl ? 'hidden' : '' %>><%= Array.from(profile.name)[0] || '?' %></span>
+      <span data-avatar-fallback <%= profile.avatarUrl ? 'hidden' : '' %>>
+        <%= Array.from(profile.name)[0] || '?' %>
+      </span>
     </span>
-  </div>
-  <div class="card-body d-grid gap-4">
     <% if (isPage) { %>
       <h1 class="h3 text-break mb-0" data-profile-name><%= profile.name %></h1>
     <% } else { %>
       <h2 class="h4 text-break mb-0" data-profile-name><%= profile.name %></h2>
     <% } %>
-    <p class="mb-0 text-break" data-profile-bio <%= profile.bio ? '' : 'hidden' %>><%- include('multiline_text', { text: profile.bio }) %></p>
-    <div class="d-flex flex-wrap gap-2" data-profile-interests
-      <%= profile.interests.length ? '' : 'hidden' %>>
-      <% for (const tag of profile.interests) { %>
-        <span class="badge text-wrap text-break"><%= tag %></span>
-      <% } %>
-    </div>
-    <a class="text-break" data-profile-website
-      <% if (profile.website) { %>href="<%= profile.website %>"<% } else { %>hidden<% } %>
-      target="_blank" rel="noopener noreferrer"><%= profile.websiteLabel %> ↗</a>
+    <p class="mb-0 text-break" data-profile-bio
+      <%= profile.bio ? '' : 'hidden' %>>
+      <%- include('multiline_text', { text: profile.bio }) %>
+    </p>
   </div>
 </section>

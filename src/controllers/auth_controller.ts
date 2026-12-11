@@ -10,17 +10,25 @@ type DiscordUser = {
   email?: string | null;
 };
 
-const sendAuthError = (req: Request, res: Response, status: number, message: string) => {
+const sendAuthError = (
+  req: Request,
+  res: Response,
+  status: number,
+  message: string,
+) => {
   res.set("Cache-Control", "no-store");
   if (req.accepts(["json", "html"]) === "html") {
     const isLogout = req.path === "/logout";
     return res.status(status).render("auth/error", {
-      title: isLogout ? "로그아웃을 완료하지 못했습니다" : "로그인을 완료하지 못했습니다",
+      title: isLogout
+        ? "로그아웃을 완료하지 못했습니다"
+        : "로그인을 완료하지 못했습니다",
       statusCode: status,
       message,
       retryUrl: isLogout ? "/projects" : "/auth/discord",
       retryLabel: isLogout ? "프로젝트로 돌아가기" : "다시 로그인",
     });
+
   }
   return res.status(status).json({ error: message });
 };
@@ -34,7 +42,9 @@ function saveSession(req: Request) {
       }
       resolve();
     });
+
   });
+
 }
 
 function regenerateSession(req: Request) {
@@ -46,7 +56,9 @@ function regenerateSession(req: Request) {
       }
       resolve();
     });
+
   });
+
 }
 
 // [GET] /auth/discord
@@ -89,7 +101,13 @@ export const discordCallback = async (req: Request, res: Response) => {
   const createdAt = req.session.discordStateCreatedAt;
 
   if (typeof state !== "string" || !savedState || state !== savedState) {
-    return sendAuthError(req, res, 400, "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.");
+    return sendAuthError(
+      req,
+      res,
+      400,
+      "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.",
+    );
+
   }
 
   // 한 번 확인한 state는 다시 사용하지 않습니다.
@@ -102,11 +120,23 @@ export const discordCallback = async (req: Request, res: Response) => {
   }
 
   if (!createdAt || Date.now() - createdAt > 5 * 60 * 1000) {
-    return sendAuthError(req, res, 400, "로그인 요청이 만료되었습니다. 다시 로그인해주세요.");
+    return sendAuthError(
+      req,
+      res,
+      400,
+      "로그인 요청이 만료되었습니다. 다시 로그인해주세요.",
+    );
+
   }
 
   if (req.query.error) {
-    return sendAuthError(req, res, 400, "Discord 로그인이 취소되었거나 거절되었습니다.");
+    return sendAuthError(
+      req,
+      res,
+      400,
+      "Discord 로그인이 취소되었거나 거절되었습니다.",
+    );
+
   }
 
   if (typeof code !== "string" || code.trim() === "") {
@@ -116,6 +146,7 @@ export const discordCallback = async (req: Request, res: Response) => {
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
   const redirectUri = process.env.DISCORD_REDIRECT_URI;
+
   if (!clientId || !clientSecret || !redirectUri) {
     return sendAuthError(req, res, 503, "Discord 로그인 설정을 확인해주세요.");
   }
@@ -137,12 +168,30 @@ export const discordCallback = async (req: Request, res: Response) => {
     });
 
     if (!tokenResponse.ok) {
-      return sendAuthError(req, res, 502, "Discord 인증 코드를 확인하지 못했습니다.");
+      return sendAuthError(
+        req,
+        res,
+        502,
+        "Discord 인증 코드를 확인하지 못했습니다.",
+      );
+
     }
 
-    const token = (await tokenResponse.json()) as { access_token?: unknown } | null;
-    if (!token || typeof token.access_token !== "string" || !token.access_token.trim()) {
-      return sendAuthError(req, res, 502, "Discord 인증 응답이 올바르지 않습니다.");
+    const token =
+      (await tokenResponse.json()) as { access_token?: unknown } | null;
+
+    if (
+      !token ||
+      typeof token.access_token !== "string" ||
+      !token.access_token.trim()
+    ) {
+      return sendAuthError(
+        req,
+        res,
+        502,
+        "Discord 인증 응답이 올바르지 않습니다.",
+      );
+
     }
 
     const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
@@ -151,7 +200,13 @@ export const discordCallback = async (req: Request, res: Response) => {
     });
 
     if (!userResponse.ok) {
-      return sendAuthError(req, res, 502, "Discord 사용자 정보를 가져오지 못했습니다.");
+      return sendAuthError(
+        req,
+        res,
+        502,
+        "Discord 사용자 정보를 가져오지 못했습니다.",
+      );
+
     }
 
     const profile = (await userResponse.json()) as DiscordUser | null;
@@ -162,16 +217,24 @@ export const discordCallback = async (req: Request, res: Response) => {
       typeof profile.username !== "string" ||
       !profile.username.trim()
     ) {
-      return sendAuthError(req, res, 502, "Discord 사용자 정보가 올바르지 않습니다.");
+      return sendAuthError(
+        req,
+        res,
+        502,
+        "Discord 사용자 정보가 올바르지 않습니다.",
+      );
+
     }
 
     discordUser = {
       id: profile.id,
       username: profile.username,
-      global_name: typeof profile.global_name === "string" ? profile.global_name : null,
+      global_name:
+        typeof profile.global_name === "string" ? profile.global_name : null,
       avatar: typeof profile.avatar === "string" ? profile.avatar : null,
       email: typeof profile.email === "string" ? profile.email : null,
     };
+
   } catch {
     return sendAuthError(
       req,
@@ -179,6 +242,7 @@ export const discordCallback = async (req: Request, res: Response) => {
       502,
       "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.",
     );
+
   }
 
   // 3. 사용자 저장 후 새 세션으로 로그인
@@ -193,7 +257,11 @@ export const discordCallback = async (req: Request, res: Response) => {
           email: discordUser.email || null,
         },
       },
-      { upsert: true, returnDocument: "after", runValidators: true },
+      {
+        upsert: true,
+        returnDocument: "after",
+        runValidators: true,
+      },
     );
 
     if (!user) {
@@ -206,12 +274,21 @@ export const discordCallback = async (req: Request, res: Response) => {
     req.session.userId = user._id.toString();
     await saveSession(req);
     let nextPage = "/projects";
-    if (typeof pendingInvite === "string" && /^[A-Za-z0-9_-]{32}$/.test(pendingInvite)) {
+    if (
+      typeof pendingInvite === "string" &&
+      /^[A-Za-z0-9_-]{32}$/.test(pendingInvite)
+    ) {
       nextPage = `/invite/${pendingInvite}`;
     }
     res.redirect(nextPage);
   } catch {
-    sendAuthError(req, res, 500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
+    sendAuthError(
+      req,
+      res,
+      500,
+      "로그인을 처리하지 못했습니다. 다시 시도해주세요.",
+    );
+
   }
 };
 
@@ -227,12 +304,14 @@ export const logout = (req: Request, res: Response) => {
     res.clearCookie(cookieName, { path: "/" });
     res.redirect("/login");
   });
+
 };
 
 export async function githubLogin(req: Request, res: Response) {
   const clientId = process.env.GITHUB_CLIENT_ID;
   const redirectUri = process.env.GITHUB_REDIRECT_URI;
   const userId = req.session.userId;
+
   if (!userId) return res.sendStatus(401);
   if (!clientId || !redirectUri || !process.env.GITHUB_CLIENT_SECRET) {
     return res.sendStatus(503);
@@ -241,7 +320,13 @@ export async function githubLogin(req: Request, res: Response) {
   const state = randomBytes(32).toString("hex");
   const verifier = randomBytes(64).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  req.session.githubOAuth = { userId, state, verifier, createdAt: Date.now() };
+  req.session.githubOAuth = {
+    userId,
+    state,
+    verifier,
+    createdAt: Date.now(),
+  };
+
   await saveSession(req);
 
   const params = new URLSearchParams({
@@ -252,12 +337,18 @@ export async function githubLogin(req: Request, res: Response) {
     code_challenge: challenge,
     code_challenge_method: "S256",
   });
-  return res.redirect(303, `https://github.com/login/oauth/authorize?${params}`);
+
+  return res.redirect(
+    303,
+    `https://github.com/login/oauth/authorize?${params}`,
+  );
+
 }
 
 export async function githubCallback(req: Request, res: Response) {
   const flow = req.session.githubOAuth;
   const { code, state } = req.query;
+
   if (
     !flow ||
     flow.userId !== req.session.userId ||
@@ -283,24 +374,29 @@ export async function githubCallback(req: Request, res: Response) {
   const clientId = process.env.GITHUB_CLIENT_ID;
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
   const redirectUri = process.env.GITHUB_REDIRECT_URI;
+
   if (!clientId || !clientSecret || !redirectUri) return res.sendStatus(503);
 
   let token: unknown;
   let hasRepoScope = false;
   try {
-    const response = await fetch("https://github.com/login/oauth/access_token", {
-      headers: { Accept: "application/json" },
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(10_000),
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        code,
-        redirect_uri: redirectUri,
-        code_verifier: verifier,
-      }),
-    });
+    const response = await fetch(
+      "https://github.com/login/oauth/access_token",
+      {
+        headers: { Accept: "application/json" },
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10_000),
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
+        }),
+      },
+    );
+
     if (response.ok) {
       const data = await response.json();
       if (data && typeof data === "object" && "access_token" in data) {
@@ -321,6 +417,7 @@ export async function githubCallback(req: Request, res: Response) {
   const sessionExists = await new Promise<boolean>((resolve) => {
     req.session.reload((err) => resolve(!err));
   });
+
   if (
     !sessionExists ||
     req.session.userId !== flow.userId ||

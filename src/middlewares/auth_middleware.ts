@@ -4,7 +4,11 @@ import mongoose from "mongoose";
 import User from "../models/user_model.js";
 import { getDiscordAvatarUrl } from "../module/discord_module.js";
 
-export const requireLogin = async (req: Request, res: Response, next: NextFunction) => {
+export const requireLogin = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   const userId = req.session.userId;
 
   if (!userId || !mongoose.isObjectIdOrHexString(userId)) {
@@ -15,10 +19,9 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
 
   try {
     const user = await User.findById(userId)
-      .select(
-        "_id name discord_id avatar display_name bio interests website profile_theme profile_public featured_projects",
-      )
+      .select("_id name discord_id avatar display_name bio profile_public")
       .lean();
+
     if (!user) {
       // DB에서 사라진 사용자의 세션도 종료합니다.
       req.session.destroy((err) => {
@@ -27,6 +30,7 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
         }
         res.redirect("/login");
       });
+
       return;
     }
 
@@ -41,6 +45,7 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
       discordName: user.name,
       avatarUrl: getDiscordAvatarUrl(user.discord_id, user.avatar),
     };
+
     res.locals.csrfToken = req.session.csrfToken;
     res.set("Cache-Control", "no-store");
     next();
@@ -49,18 +54,27 @@ export const requireLogin = async (req: Request, res: Response, next: NextFuncti
   }
 };
 
-export const checkCsrfToken = (req: Request, res: Response, next: NextFunction) => {
+export const checkCsrfToken = (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     return next();
   }
 
   const token = req.body?._csrf ?? req.get("x-csrf-token");
-  if (typeof token !== "string" || !req.session.csrfToken || token !== req.session.csrfToken) {
+  if (
+    typeof token !== "string" ||
+    !req.session.csrfToken ||
+    token !== req.session.csrfToken
+  ) {
     return res.status(403).render("error", {
       title: "요청 확인 실패",
       statusCode: 403,
       message: "요청을 확인할 수 없습니다. 화면을 새로 열고 다시 시도해주세요.",
     });
+
   }
   next();
 };

@@ -7,7 +7,10 @@ declare module "express-session" {
     userId?: string;
     csrfToken?: string;
     pendingInvite?: string;
-    projectInvite?: { projectId: string; token: string };
+    projectInvite?: {
+      projectId: string;
+      token: string;
+    };
 
     githubOAuth?: {
       userId: string;

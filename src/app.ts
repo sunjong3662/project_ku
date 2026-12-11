@@ -16,12 +16,16 @@ import "dotenv/config";
 import Task from "./models/task_model.js";
 
 const app = express();
-const PORT = Number(process.env.PORT ?? 3000);
+const port = Number(process.env.PORT ?? 3000);
 const rootPath = fileURLToPath(new URL("../", import.meta.url));
 
 app.set("view engine", "ejs");
 app.set("views", path.join(rootPath, "views"));
-app.use("/vendor/bootstrap", express.static(path.join(rootPath, "node_modules/bootstrap/dist")));
+app.use(
+  "/vendor/bootstrap",
+  express.static(path.join(rootPath, "node_modules/bootstrap/dist")),
+);
+
 // 스크린샷과 첨부 파일은 프로젝트 참여 상태를 확인하는 라우트에서 제공한다.
 for (const dir of ["css", "images", "js", "vendor"]) {
   app.use(`/${dir}`, express.static(path.join(rootPath, "public", dir)));
@@ -35,8 +39,15 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+
 app.post("/project", parseProjectCreationForm);
-app.use(express.urlencoded({ extended: false, limit: "64kb" }));
+app.use(
+  express.urlencoded({
+    extended: false,
+    limit: "64kb",
+  }),
+);
+
 app.use(express.json({ limit: "64kb" }));
 
 (async () => {
@@ -71,7 +82,10 @@ app.use(express.json({ limit: "64kb" }));
     }),
   );
 
-  app.get("/", (req, res) => res.redirect(req.session.userId ? "/projects" : "/login"));
+  app.get("/", (req, res) =>
+    res.redirect(req.session.userId ? "/projects" : "/login"),
+  );
+
   app.get("/login", (req, res) => {
     if (req.session.userId) {
       return res.redirect("/projects");
@@ -101,6 +115,7 @@ app.use(express.json({ limit: "64kb" }));
         statusCode: err.status,
         message: err.message,
       });
+
     }
     let statusCode = 500;
     if (
@@ -112,7 +127,8 @@ app.use(express.json({ limit: "64kb" }));
       statusCode = err.status;
     }
     res.status(statusCode).render("error", {
-      title: statusCode >= 500 ? "오류가 발생했습니다" : "입력 내용을 확인해주세요",
+      title:
+        statusCode >= 500 ? "오류가 발생했습니다" : "입력 내용을 확인해주세요",
       statusCode,
       message:
         statusCode === 413
@@ -121,11 +137,13 @@ app.use(express.json({ limit: "64kb" }));
             ? "입력 형식이 올바르지 않습니다. 화면을 새로 열고 다시 시도해주세요."
             : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.",
     });
+
   });
 
-  app.listen(PORT, () => {
-    console.log(`Listening on ${PORT}`);
+  app.listen(port, () => {
+    console.log(`Listening on ${port}`);
   });
+
 })().catch((err) => {
   console.error("Failed to start server:", err);
   process.exitCode = 1;

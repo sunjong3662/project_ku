@@ -43,13 +43,19 @@ export const parseTaskUploads: RequestHandler = (req, res, next) => {
       "LIMIT_FIELD_COUNT",
       "LIMIT_FIELD_VALUE",
     ];
-    const tooLarge = err instanceof multer.MulterError && limits.includes(err.code);
+
+    const tooLarge =
+      err instanceof multer.MulterError && limits.includes(err.code);
+
     next(
-      Object.assign(new Error("Invalid task upload"), {
-        status: tooLarge ? 413 : 400,
-      }),
+      Object.assign(
+        new Error("Invalid task upload"),
+        { status: tooLarge ? 413 : 400 },
+      ),
     );
+
   });
+
 };
 
 function photoType(bytes: Buffer) {
@@ -74,7 +80,11 @@ export function readUploadedPhoto(file: Express.Multer.File) {
   if (!contentType) {
     throw Object.assign(new Error("Unsupported image format"), { status: 400 });
   }
-  return { data: file.buffer, contentType };
+  return {
+    data: file.buffer,
+    contentType,
+  };
+
 }
 
 export function readUploadedAttachment(file: Express.Multer.File) {
@@ -93,6 +103,7 @@ export function readUploadedAttachment(file: Express.Multer.File) {
     filename,
     data: file.buffer,
   };
+
 }
 
 function setFileHeaders(res: Response, type: string) {
@@ -103,6 +114,7 @@ function setFileHeaders(res: Response, type: string) {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Content-Security-Policy": "default-src 'none'; sandbox",
   });
+
 }
 
 type StoredPhoto = {
@@ -115,8 +127,13 @@ type StoredAttachment = {
   filename?: string | null;
 };
 
-export function sendTaskAttachment(res: Response, attachment: StoredAttachment | null | undefined) {
-  if (!attachment?.data?.length || !attachment.filename) return res.sendStatus(404);
+export function sendTaskAttachment(
+  res: Response,
+  attachment: StoredAttachment | null | undefined,
+) {
+  if (!attachment?.data?.length || !attachment.filename)
+    return res.sendStatus(404);
+
   res.attachment(attachment.filename);
   setFileHeaders(res, "application/octet-stream");
   return res.send(attachment.data);
@@ -127,7 +144,10 @@ async function withLegacyPhoto(
   read?: (file: FileHandle, type: string, size: number) => Promise<void>,
 ) {
   // 이전 업로더가 발급한 이름만 열고 원래 파일명이나 확장자는 신뢰하지 않습니다.
-  const name = /^\/uploads\/([a-f0-9]{10}\.[a-z0-9]+)$/i.exec(legacyUrl ?? "")?.[1];
+  const name = /^\/uploads\/([a-f0-9]{10}\.[a-z0-9]+)$/i.exec(
+    legacyUrl ?? "",
+  )?.[1];
+
   if (!name) return false;
 
   const file = await open(
@@ -146,6 +166,7 @@ async function withLegacyPhoto(
     const prefix = Buffer.alloc(12);
     const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
     const type = photoType(prefix.subarray(0, bytesRead));
+
     if (!type) return false;
     await read?.(file, type, stat.size);
     return true;

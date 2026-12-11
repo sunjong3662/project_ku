@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { requireLogin, checkCsrfToken } from "../middlewares/auth_middleware.js";
+import {
+  requireLogin,
+  checkCsrfToken,
+} from "../middlewares/auth_middleware.js";
+
 import {
   getProjects,
   newProject,
@@ -10,6 +14,7 @@ import {
   deleteProject,
   getProjectCommits,
 } from "../controllers/project_controller.js";
+
 import { collaborationRouter } from "./collaboration_router.js";
 
 export const projectRouter = Router();
@@ -29,7 +34,14 @@ projectRouter.use(
 
 projectRouter.get("/projects", getProjects);
 projectRouter.route("/project").get(newProject).post(createProject);
+
 projectRouter.get("/project/:id/edit", editProject);
-projectRouter.route("/project/:id").get(getProject).put(updateProject).delete(deleteProject);
+projectRouter
+  .route("/project/:id")
+  .get(getProject)
+  .put(updateProject)
+  .delete(deleteProject);
+
 projectRouter.get("/project/:id/commits", getProjectCommits);
+
 projectRouter.use(collaborationRouter);

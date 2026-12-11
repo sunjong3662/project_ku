@@ -21,16 +21,23 @@ export function currentProjectWeek(createdAt: Date, now: Date) {
 export function parseWeekPlan(raw: unknown) {
   // 개행으로 구분한 기존 폼과 제목마다 같은 이름을 쓰는 폼을 함께 받는다.
   const entries: unknown[] =
-    typeof raw === "string" ? raw.split(/\r\n|[\r\n]/) : Array.isArray(raw) ? raw : [];
+    typeof raw === "string"
+      ? raw.split(/\r\n|[\r\n]/)
+      : Array.isArray(raw)
+        ? raw
+        : [];
 
   const titles = entries
     .filter((entry): entry is string => typeof entry === "string")
     .map((title) => title.trim())
     .filter(Boolean);
 
-  const invalidEntry = entries.some((entry) => typeof entry !== "string" || /[\r\n]/.test(entry));
+  const invalidEntry = entries.some(
+    (entry) => typeof entry !== "string" || /[\r\n]/.test(entry),
+  );
 
   let error = "";
+
   if (invalidEntry) {
     error = "각 작업에 제목을 하나씩 입력해주세요.";
   } else if (!titles.length || titles.length > 20) {
@@ -43,6 +50,7 @@ export function parseWeekPlan(raw: unknown) {
     titles,
     error,
   };
+
 }
 
 export async function createWeeklyTasks(
@@ -60,10 +68,12 @@ export async function createWeeklyTasks(
       title,
       deadline,
     }));
+
   });
 
   await Task.insertMany(tasks, {
     session,
     ordered: true,
   });
+
 }

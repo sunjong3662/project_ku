@@ -78,10 +78,17 @@
             <div class="form-text" id="photo-help">
               PNG, JPEG, GIF, WebP · 최대 5 MiB.
               <% if (hasSavedPhoto) { %>
-              새 이미지를 선택하면
+              새 이미지를 저장하면
               <a href="/task/<%= task._id %>/photo">기존 스크린샷</a>을 교체합니다.
               <% } %>
             </div>
+            <img id="photo-preview" alt="작업 스크린샷 미리보기" height="240"
+              class="max-w-100 min-w-0 justify-self-start object-fit-contain"
+              <% if (hasSavedPhoto) { %>
+                src="/task/<%= task._id %>/photo?v=<%= task.__v ?? 0 %>"
+              <% } else { %>hidden<% } %>>
+            <p id="photo-preview-error" class="form-text mb-0" role="status"
+              hidden>스크린샷 미리보기를 표시할 수 없습니다.</p>
             <div class="form-text" id="evidence-help">
               완료하려면 스크린샷과 함께 커밋을 하나 이상 선택하거나 별도 파일을 첨부해주세요.
             </div>

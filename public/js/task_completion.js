@@ -3,7 +3,38 @@ const deadline = Date.parse(document.getElementById("taskDeadline").dateTime);
 const error = document.getElementById("completion-error");
 const { memo, photo, attachment } = form.elements;
 const done = form.dataset.done === "true";
+const photoPreview = document.getElementById("photo-preview");
+const previewError = document.getElementById("photo-preview-error");
+const savedPhotoUrl = photoPreview.getAttribute("src");
+let selectedPhotoUrl;
 let invalidField;
+
+function updatePhotoPreview() {
+  if (selectedPhotoUrl) URL.revokeObjectURL(selectedPhotoUrl);
+  const file = photo.files[0];
+  selectedPhotoUrl = file ? URL.createObjectURL(file) : null;
+
+  const source = selectedPhotoUrl ?? savedPhotoUrl;
+  previewError.hidden = true;
+  photoPreview.hidden = !source;
+  if (source) photoPreview.src = source;
+  else photoPreview.removeAttribute("src");
+}
+
+function showPhotoPreviewError() {
+  if (!photoPreview.hasAttribute("src")) return;
+  photoPreview.hidden = true;
+  previewError.hidden = false;
+}
+
+photo.addEventListener("change", updatePhotoPreview);
+photoPreview.addEventListener("error", showPhotoPreviewError);
+
+if (photo.files.length) {
+  updatePhotoPreview();
+} else if (photoPreview.complete && photoPreview.naturalWidth === 0) {
+  showPhotoPreviewError();
+}
 
 function clearError() {
   invalidField?.removeAttribute("aria-invalid");

@@ -101,10 +101,10 @@ function updateTask(cookie, fields) {
 
 }
 
-function postTaskAction(cookie, action, fields) {
-  return request(`/task/${taskId}/${action}`, {
+function submitCompletion(cookie, method, fields) {
+  return request(`/task/${taskId}/complete`, {
     cookie,
-    method: "POST",
+    method,
     form: {
       _csrf: csrf,
       ...fields,
@@ -114,15 +114,11 @@ function postTaskAction(cookie, action, fields) {
 }
 
 function saveEvidence(cookie, fields = {}) {
-  return postTaskAction(cookie, "evidence", fields);
+  return submitCompletion(cookie, "PUT", fields);
 }
 
 function completeTask(cookie, fields = {}) {
-  return postTaskAction(cookie, "complete", fields);
-}
-
-function reopenTask(cookie, fields = {}) {
-  return postTaskAction(cookie, "reopen", fields);
+  return submitCompletion(cookie, "POST", fields);
 }
 
 async function taskDetail(cookie) {
@@ -398,18 +394,17 @@ describe("Task HTTP routes", () => {
         ["GET", `/task/${taskId}`],
         ["GET", `/task/${taskId}/edit`],
         ["GET", `/task/${taskId}/complete`],
-        ["POST", `/task/${taskId}/evidence`],
         ["GET", `/task/${taskId}/photo`],
         ["GET", `/task/${taskId}/attachment`],
         ["POST", `/task/${taskId}/complete`],
-        ["POST", `/task/${taskId}/reopen`],
+        ["PUT", `/task/${taskId}/complete`],
         ["POST", `/task/${taskId}?_method=PUT`],
         ["POST", `/task/${taskId}?_method=DELETE`],
       ]) {
         const response = await request(path, {
           method,
           cookie,
-          ...(method === "POST" ? { form: { _csrf: csrf } } : {}),
+          ...(method === "GET" ? {} : { form: { _csrf: csrf } }),
         });
 
         assert.equal(response.status, 404, path);
@@ -504,8 +499,7 @@ describe("Task HTTP routes", () => {
       [`/project/${projectId}/task`, new URLSearchParams({ title: "New" })],
       [`/task/${taskId}?_method=PUT`, new FormData()],
       [`/task/${taskId}/complete`, new FormData()],
-      [`/task/${taskId}/evidence`, new FormData()],
-      [`/task/${taskId}/reopen`, new FormData()],
+      [`/task/${taskId}/complete?_method=PUT`, new FormData()],
       [`/task/${taskId}?_method=DELETE`, new URLSearchParams()],
     ]) {
       const response = await request(path, {
@@ -518,6 +512,34 @@ describe("Task HTTP routes", () => {
     }
 
     assert.equal(writes, 0);
+  });
+
+  it("returns 404 for the former evidence and reopen endpoints", async () => {
+    const cookie = await login(alice);
+    const task = seed({
+      is_done: true,
+      memo: "원래 메모",
+      photo: { contentType: "image/gif" },
+      commits: [savedCommit],
+    });
+
+    for (const action of ["evidence", "reopen"]) {
+      const response = await request(`/task/${taskId}/${action}`, {
+        cookie,
+        method: "POST",
+        form: {
+          _csrf: csrf,
+          version: "0",
+          ...(action === "evidence" && { memo: "수정 요청" }),
+        },
+      });
+
+      assert.equal(response.status, 404);
+    }
+
+    assert.equal(writes, 0);
+    assert.equal(task.is_done, true);
+    assert.equal(task.memo, "원래 메모");
   });
 
   it(
@@ -576,8 +598,13 @@ describe("Task HTTP routes", () => {
 
       assert.ok(evidence.includes("Fix &lt;layout&gt;"));
       assert.ok(evidence.includes(sha));
-      assert.ok(evidence.includes(`action="${taskPath}/evidence"`));
-      assert.ok(evidence.includes(`formaction="${taskPath}/complete"`));
+      const taskForm = evidence.match(
+        /<form\b[^>]*id="task-evidence-form"[^>]*>/,
+      );
+
+      assert.ok(taskForm?.[0].includes(`action="${taskPath}/complete"`));
+      assert.match(evidence, />\s*완료 처리\s*<\/button>/);
+      assert.doesNotMatch(evidence, /임시 저장|\/evidence"|formaction=/);
       assert.doesNotMatch(
         evidence,
         /name="(?:status|title|assignee_id|deadline)"/,
@@ -612,14 +639,20 @@ describe("Task HTTP routes", () => {
       assert.equal(completedPage.status, 200);
       const completedForm = await completedPage.text();
 
-      assert.ok(completedForm.includes(`/task/${taskId}/reopen`));
-      assert.doesNotMatch(completedForm, /name="status"/);
+      assert.doesNotMatch(
+        completedForm,
+        /\/reopen"|미완료로 되돌리기|name="status"/,
+      );
+
       const evidencePage = await request(taskPath + "/complete", { cookie });
       const completedEvidence = await evidencePage.text();
+      const editAction = `${taskPath}/complete?_method=PUT`;
 
       assert.equal(evidencePage.status, 200);
-      assert.ok(completedEvidence.includes(`action="${taskPath}/evidence"`));
-      assert.ok(!completedEvidence.includes(`formaction="${taskPath}/complete"`));
+      assert.ok(completedEvidence.includes(`action="${editAction}"`));
+      assert.match(completedEvidence, />\s*완료 수정\s*<\/button>/);
+      assert.match(await taskDetail(cookie), />\s*완료 수정\s*<\/a>/);
+      assert.doesNotMatch(completedEvidence, /임시 저장|완료 처리\s*<\/button>/);
       assert.ok(!completedEvidence.includes(taskPath + "/reopen"));
       assert.equal((await updateTask(cookie, { version: "0" })).status, 409);
       assert.equal(
@@ -723,7 +756,7 @@ describe("Task HTTP routes", () => {
   });
 
   it(
-    "allows pending drafts but rejects completion without a screenshot",
+    "rejects pending evidence writes and completion without a screenshot",
     async () => {
       const cookie = await login(alice);
       const task = seed({ deadline: new Date(Date.now() + 60_000) });
@@ -744,24 +777,153 @@ describe("Task HTTP routes", () => {
 
       const file = new FormData();
       file.set("_csrf", csrf);
-      file.set("attachment", new Blob(["draft"]), "notes.txt");
-      const draft = await request(`/task/${taskId}/evidence`, {
+      file.set("memo", "작성 중");
+      file.set("attachment", new Blob(["notes"]), "notes.txt");
+      const pending = await request(`/task/${taskId}/complete?_method=PUT`, {
         cookie,
         method: "POST",
         body: file,
       });
 
-      assert.equal(draft.status, 303);
-      assert.equal(task.attachment.filename, "notes.txt");
+      assert.equal(pending.status, 409);
+      assert.equal(task.attachment, undefined);
+      assert.equal(task.memo, undefined);
       assert.equal(task.is_done, false);
-      assert.equal((await completeTask(cookie)).status, 400);
-      assert.equal((await completeTask(cookie, commit)).status, 400);
 
+      const incomplete = await request(`/task/${taskId}/complete`, {
+        cookie,
+        method: "POST",
+        body: file,
+      });
+
+      assert.equal(incomplete.status, 400);
+      assert.equal(task.attachment, undefined);
       assert.equal(task.complete_date, undefined);
       assert.deepEqual(task.commits, []);
+      assert.equal(writes, 0);
+    },
+  );
+
+  it(
+    "saves a memo alone only after confirmation and leaves the task open",
+    async () => {
+      const cookie = await login(alice);
+      const task = seed({ memo: "기존 메모" });
+      const fields = {
+        memo: "첫 줄\n<두 번째 줄>",
+        version: "0",
+      };
+
+      const prompt = await completeTask(cookie, fields);
+      const html = await prompt.text();
+
+      assert.equal(prompt.status, 200);
+      assert.match(prompt.headers.get("content-type"), /text\/html/);
+      assert.ok(html.includes(`action="/task/${taskId}/complete"`));
+      assert.match(html, /name="confirmMemoOnly"[^>]*value="1"/);
+      assert.match(
+        html,
+        /미완료로 남습니다\.\s*<br\s*\/?>\s*완료를 누르면 메모만 저장됩니다\./,
+      );
+
+      assert.match(html, /name="version"[^>]*value="0"/);
+      assert.match(html, new RegExp(`name="_csrf"[^>]*value="${csrf}"`));
+      assert.match(html, /첫 줄[\s\S]*&lt;두 번째 줄&gt;/);
+      assert.equal(writes, 0);
+      assert.equal(task.memo, "기존 메모");
+      assert.equal(task.is_done, false);
+
+      const confirmed = {
+        ...fields,
+        confirmMemoOnly: "1",
+      };
+
+      const denied = await completeTask(cookie, {
+        ...confirmed,
+        _csrf: "invalid",
+      });
+
+      assert.equal(denied.status, 403);
+      assert.equal(writes, 0);
+
+      const result = await completeTask(cookie, confirmed);
+
+      assert.equal(result.status, 303);
+      assert.equal(task.memo, fields.memo);
+      assert.equal(task.is_done, false);
+      assert.equal(task.complete_date, undefined);
+      assert.equal(task.completion_deadline, undefined);
+      assert.equal((await completeTask(cookie, confirmed)).status, 409);
       assert.equal(writes, 1);
     },
   );
+
+  it("rejects invalid confirmations without changing the memo", async () => {
+    const cookie = await login(alice);
+    const task = seed();
+    const fields = {
+      memo: "중간 기록",
+      version: "0",
+      confirmMemoOnly: "1",
+    };
+
+    for (const overrides of [{ memo: "  " }, { confirmMemoOnly: "yes" }]) {
+      const response = await completeTask(cookie, {
+        ...fields,
+        ...overrides,
+      });
+
+      assert.equal(response.status, 400);
+    }
+
+    const body = new URLSearchParams({
+      _csrf: csrf,
+      ...fields,
+    });
+
+    body.append("confirmMemoOnly", "1");
+    const duplicate = await request(`/task/${taskId}/complete`, {
+      cookie,
+      method: "POST",
+      body,
+    });
+
+    assert.equal(duplicate.status, 400);
+    task.photo = { contentType: "image/gif" };
+    assert.equal((await completeTask(cookie, fields)).status, 400);
+    task.is_done = true;
+    assert.equal((await completeTask(cookie, fields)).status, 409);
+    assert.equal(task.memo, undefined);
+    assert.equal(writes, 0);
+  });
+
+  it("keeps an attachment until memo-only removal is confirmed", async () => {
+    const cookie = await login(alice);
+    const task = seed({ attachment: { filename: "previous.txt" } });
+    const fields = {
+      memo: "파일 재검토 중",
+      version: "0",
+      removeAttachment: "1",
+    };
+
+    const prompt = await completeTask(cookie, fields);
+
+    assert.equal(prompt.status, 200);
+    assert.match(await prompt.text(), /name="removeAttachment"[^>]*value="1"/);
+    assert.equal(task.attachment.filename, "previous.txt");
+    assert.equal(writes, 0);
+
+    const confirmed = await completeTask(cookie, {
+      ...fields,
+      confirmMemoOnly: "1",
+    });
+
+    assert.equal(confirmed.status, 303);
+    assert.equal(task.attachment, undefined);
+    assert.equal(task.memo, fields.memo);
+    assert.equal(task.is_done, false);
+    assert.equal(writes, 1);
+  });
 
   it(
     "counts a legacy photo only when the stored upload is an image",
@@ -793,6 +955,17 @@ describe("Task HTTP routes", () => {
 
       assert.equal((await completeTask(cookie)).status, 303);
       assert.equal(task.is_done, true);
+      assert.deepEqual(task.commits, [savedCommit]);
+
+      const remove = await saveEvidence(cookie, {
+        version: String(task.__v),
+        removePhoto: "1",
+        confirmReopen: "1",
+      });
+
+      assert.equal(remove.status, 303);
+      assert.equal(task.photo_url, undefined);
+      assert.equal(task.is_done, false);
       assert.deepEqual(task.commits, [savedCommit]);
     },
   );
@@ -864,20 +1037,46 @@ describe("Task HTTP routes", () => {
       assert.equal(task.memo, "보완 완료");
       assert.match(await taskDetail(cookie), /마감 후 완료/);
 
-      assert.equal((await reopenTask(cookie, { version: "0" })).status, 409);
-      assert.equal((await reopenTask(cookie, { version: "2" })).status, 303);
+      const removePhoto = {
+        removePhoto: "1",
+        confirmReopen: "1",
+        version: "2",
+      };
+
+      const staleRemoval = await saveEvidence(cookie, {
+        ...removePhoto,
+        version: "0",
+      });
+
+      assert.equal(staleRemoval.status, 409);
+      assert.equal((await saveEvidence(cookie, removePhoto)).status, 303);
       assert.equal(task.is_done, false);
       assert.equal(task.complete_date, undefined);
       assert.equal(task.completion_deadline, undefined);
       assert.equal(task.deadline.getTime(), extendedMs);
       assert.deepEqual(task.commits, [savedCommit]);
-      assert.equal(task.photo.contentType, "image/gif");
+      assert.equal(task.photo, undefined);
       assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
-      assert.equal((await reopenTask(cookie)).status, 409);
+      assert.equal((await saveEvidence(cookie, removePhoto)).status, 409);
 
-      const onTime = await completeTask(cookie, { memo: "" });
+      const staleSave = await saveEvidence(cookie, { memo: "편집 중" });
+      assert.equal(staleSave.status, 409);
+      assert.equal(task.memo, "보완 완료");
+
+      const replacement = new FormData();
+      replacement.set("_csrf", csrf);
+      replacement.set("version", String(task.__v));
+      replacement.set("memo", "");
+      const newPhoto = new Blob([gif], { type: "image/gif" });
+      replacement.set("photo", newPhoto, "new.gif");
+      const onTime = await request(`/task/${taskId}/complete`, {
+        cookie,
+        method: "POST",
+        body: replacement,
+      });
 
       assert.equal(onTime.status, 303);
+      assert.deepEqual(task.photo.data, gif);
       assert.equal(task.complete_date.getTime(), deadline + 2);
       assert.equal(task.completion_deadline.getTime(), extendedMs);
       assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
@@ -923,36 +1122,31 @@ describe("Task HTTP routes", () => {
         [updateTask, [...evidence, ...status]],
         [saveEvidence, [...metadata, ...status]],
         [completeTask, [...metadata, ...status]],
-        [reopenTask, [...metadata, ...evidence, ...status]],
       ]) {
-        task.is_done = operation === reopenTask;
+        task.is_done = operation === saveEvidence;
         for (const fields of forbidden) {
           const response = await operation(cookie, fields);
           assert.equal(response.status, 400);
         }
       }
 
-      for (const suffix of ["?_method=PUT", "/reopen"]) {
-        const body = new FormData();
-        body.set("_csrf", csrf);
-        body.set("attachment", new Blob(["proof"]), "notes.txt");
-        const response = await request(`/task/${taskId}` + suffix, {
-          cookie,
-          method: "POST",
-          body,
-        });
+      const body = new FormData();
+      body.set("_csrf", csrf);
+      body.set("attachment", new Blob(["proof"]), "notes.txt");
+      const response = await request(`/task/${taskId}?_method=PUT`, {
+        cookie,
+        method: "POST",
+        body,
+      });
 
-        assert.equal(response.status, 400);
-      }
-
+      assert.equal(response.status, 400);
       task.is_done = false;
       assert.equal(writes, 0);
       assert.equal(task.memo, undefined);
       assert.equal(task.deadline.getTime(), now - 60_000);
-      const draft = await saveEvidence(cookie, { memo: "작업 결과" });
+      const completed = await completeTask(cookie, { memo: "작업 결과" });
 
-      assert.equal(draft.status, 303);
-      assert.equal((await completeTask(cookie)).status, 303);
+      assert.equal(completed.status, 303);
       assert.equal(task.memo, "작업 결과");
       assert.equal(task.completion_deadline.getTime(), now - 60_000);
       assert.match(await taskDetail(cookie), /마감 후 완료/);
@@ -1267,7 +1461,11 @@ describe("Task HTTP routes", () => {
           "2026-12-17T15:00:00.000Z",
         ],
       ]) {
-        seed(fields);
+        seed({
+          ...fields,
+          photo: { contentType: "image/gif" },
+        });
+
         for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
           assert.equal(
             (
@@ -1286,9 +1484,10 @@ describe("Task HTTP routes", () => {
       const fields = {
         branch: "main",
         commits: sha,
+        memo: "작업 결과",
       };
 
-      assert.equal((await saveEvidence(cookie, fields)).status, 400);
+      assert.equal((await completeTask(cookie, fields)).status, 400);
       assert.equal(starts.pop(), "2026-12-17T15:00:00.000Z");
 
       for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
@@ -1302,7 +1501,7 @@ describe("Task HTTP routes", () => {
         assert.equal(starts.pop(), null);
       }
 
-      const saved = await saveEvidence(cookie, {
+      const saved = await completeTask(cookie, {
         ...fields,
         commitRange: "all",
       });
@@ -1327,7 +1526,11 @@ describe("Task HTTP routes", () => {
       ].map((digit) => digit.repeat(40));
 
       const saved = [shared + ": Shared", own + ": Own"];
-      const task = seed({ commits: [...saved] });
+      const task = seed({
+        commits: [...saved],
+        photo: { contentType: "image/gif" },
+      });
+
       seed({
         _id: "507f1f77bcf86cd799439015",
         commits: [usedB + ": Used B", shared + ": Shared", usedA + ": Used A"],
@@ -1350,6 +1553,7 @@ describe("Task HTTP routes", () => {
       const form = new URLSearchParams({
         _csrf: csrf,
         editCommits: "1",
+        memo: "작업 결과",
       });
 
       for (const headers of [{}, { "X-Requested-With": "XMLHttpRequest" }]) {
@@ -1376,7 +1580,7 @@ describe("Task HTTP routes", () => {
         }
       }
 
-      const result = await request(`/task/${taskId}/evidence`, {
+      const result = await request(`/task/${taskId}/complete`, {
         cookie,
         method: "POST",
         body: form,
@@ -1389,7 +1593,13 @@ describe("Task HTTP routes", () => {
 
   it("disables a commit used on another task in the same project", async () => {
     const cookie = await login(alice);
-    const task = seed();
+    const task = seed({
+      is_done: true,
+      complete_date: new Date("2026-12-01"),
+      photo: { contentType: "image/gif" },
+      attachment: { filename: "proof.txt" },
+    });
+
     const sibling = seed({
       _id: "507f1f77bcf86cd799439015",
       commits: [savedCommit],
@@ -1441,19 +1651,25 @@ describe("Task HTTP routes", () => {
     assert.deepEqual(task.commits, [savedCommit]);
   });
 
-  it("allows only one task to claim a commit on concurrent saves", async () => {
+  it("prevents duplicate commit claims during concurrent completion", async () => {
     const cookie = await login(alice);
-    const first = seed();
-    const second = seed({ _id: "507f1f77bcf86cd799439015" });
+    const photo = { contentType: "image/gif" };
+    const first = seed({ photo });
+    const second = seed({
+      _id: "507f1f77bcf86cd799439015",
+      photo,
+    });
+
     const responses = await Promise.all(
       [first, second].map((task) =>
-        request(`/task/${task._id}/evidence`, {
+        request(`/task/${task._id}/complete`, {
           method: "POST",
           cookie,
           form: {
             _csrf: csrf,
             branch: "main",
             commits: sha,
+            memo: "작업 결과",
           },
         }),
       ),
@@ -1469,6 +1685,7 @@ describe("Task HTTP routes", () => {
       [savedCommit],
     );
 
+    assert.equal([first, second].filter((task) => task.is_done).length, 1);
     assert.equal(writes, 1);
   });
 
@@ -1497,7 +1714,7 @@ describe("Task HTTP routes", () => {
       assert.equal(task.is_done, true);
 
       const completedAt = task.complete_date;
-      const edit = await request(`/task/${taskId}/evidence`, {
+      const edit = await request(`/task/${taskId}/complete?_method=PUT`, {
         cookie,
         method: "POST",
         form: {
@@ -1543,7 +1760,7 @@ describe("Task HTTP routes", () => {
       replacement.set("attachment", new Blob(["updated notes"]), "new.txt");
       replacement.set("version", "0");
       const replace = () =>
-        request(`/task/${taskId}/evidence`, {
+        request(`/task/${taskId}/complete?_method=PUT`, {
           cookie,
           method: "POST",
           body: replacement,
@@ -1570,6 +1787,186 @@ describe("Task HTTP routes", () => {
   );
 
   it(
+    "removes a pending task's saved screenshot without completing it",
+    async () => {
+      const cookie = await login(alice);
+      const task = seed({
+        deadline: new Date(0),
+        photo: { contentType: "image/gif" },
+      });
+
+      const remove = {
+        removePhoto: "1",
+        version: "0",
+      };
+
+      assert.equal((await completeTask(cookie, remove)).status, 303);
+      assert.equal(task.photo, undefined);
+      assert.equal(task.is_done, false);
+      assert.equal(task.complete_date, undefined);
+      assert.equal(task.memo, undefined);
+      assert.equal(writes, 1);
+
+      const missing = await completeTask(cookie, {
+        ...remove,
+        version: String(task.__v),
+      });
+
+      assert.ok(missing.status >= 400 && missing.status < 500);
+      assert.equal(writes, 1);
+    },
+  );
+
+  it(
+    "requires confirmation before removing a completed task's screenshot",
+    async () => {
+      const cookie = await login(alice);
+      const photo = {
+        contentType: "image/gif",
+        data: gif,
+      };
+
+      const task = seed({
+        is_done: true,
+        __v: 2,
+        complete_date: new Date(),
+        completion_deadline: new Date(0),
+        memo: "종료 기록",
+        photo,
+        commits: [savedCommit],
+        attachment: { filename: "proof.txt" },
+      });
+
+      const fields = {
+        version: "2",
+        removePhoto: "1",
+        confirmReopen: "1",
+      };
+
+      for (const overrides of [
+        { confirmReopen: "" },
+        { confirmReopen: "yes" },
+        { removePhoto: "no" },
+      ]) {
+        const response = await saveEvidence(cookie, {
+          ...fields,
+          ...overrides,
+        });
+
+        assert.ok(response.status >= 400 && response.status < 500);
+      }
+
+      const body = new FormData();
+      body.set("_csrf", csrf);
+      for (const [key, value] of Object.entries(fields)) body.set(key, value);
+      const submit = () =>
+        request(`/task/${taskId}/complete?_method=PUT`, {
+          cookie,
+          method: "POST",
+          body,
+        });
+
+      body.delete("confirmReopen");
+      const unconfirmed = await submit();
+      assert.ok(unconfirmed.status >= 400 && unconfirmed.status < 500);
+      body.set("confirmReopen", "1");
+      for (const key of ["removePhoto", "confirmReopen"]) {
+        body.append(key, "1");
+        assert.equal((await submit()).status, 400);
+        body.set(key, "1");
+      }
+
+      body.set("photo", new Blob([gif], { type: "image/gif" }), "new.gif");
+      assert.equal((await submit()).status, 400);
+      const stale = await saveEvidence(cookie, {
+        ...fields,
+        version: "1",
+      });
+
+      assert.equal(stale.status, 409);
+      assert.equal(task.photo, photo);
+      assert.equal(task.is_done, true);
+      assert.equal(writes, 0);
+
+      assert.equal((await saveEvidence(cookie, fields)).status, 303);
+      assert.equal(task.is_done, false);
+      assert.equal(task.photo, undefined);
+      assert.equal(task.complete_date, undefined);
+      assert.equal(task.completion_deadline, undefined);
+      assert.equal(task.memo, "종료 기록");
+      assert.equal(task.attachment.filename, "proof.txt");
+      assert.deepEqual(task.commits, [savedCommit]);
+      assert.equal(writes, 1);
+
+      const noPhoto = seed({
+        is_done: true,
+        __v: 2,
+        memo: "이전 완료 기록",
+      });
+
+      const missing = await saveEvidence(cookie, fields);
+
+      assert.ok(missing.status >= 400 && missing.status < 500);
+      assert.equal(noPhoto.is_done, true);
+      assert.equal(writes, 1);
+    },
+  );
+
+  it(
+    "removes a completed task's file only with valid remaining evidence",
+    async () => {
+      const cookie = await login(alice);
+      const completedAt = new Date("2026-12-01");
+      const task = seed({
+        is_done: true,
+        complete_date: completedAt,
+        photo: { contentType: "image/gif" },
+        attachment: { filename: "proof.txt" },
+      });
+
+      const page = await request(`/task/${taskId}/complete`, { cookie });
+
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /첨부 파일 제거/);
+      const remove = { removeAttachment: "1" };
+
+      assert.equal((await saveEvidence(cookie, remove)).status, 400);
+      task.commits = [savedCommit];
+
+      const body = new FormData();
+      body.append("_csrf", csrf);
+      body.append("removeAttachment", "1");
+      body.append("removeAttachment", "1");
+      const submit = () =>
+        request(`/task/${taskId}/complete?_method=PUT`, {
+          cookie,
+          method: "POST",
+          body,
+        });
+
+      assert.equal((await submit()).status, 400);
+      body.set("removeAttachment", "invalid");
+      assert.equal((await submit()).status, 400);
+      body.set("removeAttachment", "1");
+      body.set("attachment", new Blob(["replacement"]), "new.txt");
+      assert.equal((await submit()).status, 400);
+      assert.equal(task.attachment.filename, "proof.txt");
+      assert.equal(writes, 0);
+
+      assert.equal((await saveEvidence(cookie, remove)).status, 303);
+      assert.equal(task.attachment, undefined);
+      assert.equal(task.photo.contentType, "image/gif");
+      assert.deepEqual(task.commits, [savedCommit]);
+      assert.equal(task.is_done, true);
+      assert.equal(task.complete_date, completedAt);
+      assert.equal(writes, 1);
+      const download = await request(`/task/${taskId}/attachment`, { cookie });
+
+      assert.equal(download.status, 404);
+    },
+  );
+
+  it(
     "rejects invalid fields, unlisted commits and invalid IDs without a write",
     async () => {
       const cookie = await login(alice);
@@ -1586,9 +1983,13 @@ describe("Task HTTP routes", () => {
         {
           commits: "2".repeat(40),
           branch: "main",
+          memo: "작업 결과",
         },
       ]) {
-        assert.equal((await saveEvidence(cookie, fields)).status, 400);
+        const response = await completeTask(cookie, fields);
+        assert.equal(response.status, 400);
+        const expectedError = fields.commits ? /브랜치의 커밋/ : /메모/;
+        assert.match(await response.text(), expectedError);
       }
 
       assert.equal((await request("/task/invalid", { cookie })).status, 404);

@@ -47,16 +47,6 @@
             </a>
           </div>
         </form>
-        <% if (task.is_done) { %>
-          <form class="border-top mt-5 pt-5" method="post"
-            action="/task/<%= task._id %>/reopen">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <input type="hidden" name="version" value="<%= task.__v ?? 0 %>">
-            <button class="btn-outline theme-secondary" type="submit">
-              미완료로 되돌리기
-            </button>
-          </form>
-        <% } %>
       </div>
     </div>
   </div>

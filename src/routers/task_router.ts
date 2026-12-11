@@ -11,7 +11,6 @@ import {
   getTaskAttachment,
   getTaskPhoto,
   getTasks,
-  reopenTask,
   saveTaskEvidence,
 } from "../controllers/task_controller.js";
 
@@ -48,15 +47,8 @@ router.get("/task/:id/edit", getEditPage);
 router
   .route("/task/:id/complete")
   .get(getCompletePage)
-  .post(parseTaskUploads, checkCsrfToken, completeTask);
-
-router.post(
-  "/task/:id/evidence",
-  parseTaskUploads,
-  checkCsrfToken,
-  saveTaskEvidence,
-);
-router.post("/task/:id/reopen", parseTaskUploads, checkCsrfToken, reopenTask);
+  .post(parseTaskUploads, checkCsrfToken, completeTask)
+  .put(parseTaskUploads, checkCsrfToken, saveTaskEvidence);
 
 router.get("/task/:id/photo", getTaskPhoto);
 router.get("/task/:id/attachment", getTaskAttachment);

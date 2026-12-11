@@ -334,11 +334,24 @@ export async function getEditPage(req: TaskRequest, res: TaskResponse) {
  * @route GET /task/:id/complete
  * @description Show the completion form or its commit options.
  */
-export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
+export function getCompletePage(req: TaskRequest, res: TaskResponse) {
+  return renderCompletionPage(req, res);
+}
+
+async function renderCompletionPage(
+  req: TaskRequest,
+  res: TaskResponse,
+  confirmation?: {
+    memo: string;
+    removeAttachment: boolean;
+  },
+) {
   const task = res.locals.task;
+  const optionsOnly = req.xhr && !confirmation;
   const repo = projectRepository(res.locals.project);
-  const selected = req.query.branch;
-  const commitRange = req.query.commitRange ?? "task";
+  const filters = confirmation ? req.body : req.query;
+  const selected = filters.branch;
+  const commitRange = filters.commitRange ?? "task";
 
   if (commitRange !== "task" && commitRange !== "all") {
     return invalidForm(res, "커밋 조회 기간을 확인해주세요.");
@@ -367,7 +380,7 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
       }
     } catch (error) {
       if (!(error instanceof GitHubApiError)) throw error;
-      if (req.xhr) return res.sendStatus(error.status);
+      if (optionsOnly) return res.sendStatus(error.status);
       githubError = error.message;
     }
   }
@@ -395,7 +408,7 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
     commitStart,
   };
 
-  if (req.xhr) return res.render("partials/task_commit_options", options);
+  if (optionsOnly) return res.render("partials/task_commit_options", options);
   const savedCommits = stored
     .map((commit, index) => ({
       index,
@@ -415,9 +428,12 @@ export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
 
   return res.render("tasks/complete", {
     ...options,
-    title: task.is_done ? "완료 자료 수정" : "작업 완료",
+    title: task.is_done ? "완료 수정" : "작업 완료",
     branches,
     task,
+    formMemo: confirmation?.memo ?? task.memo ?? "",
+    memoConfirmation: Boolean(confirmation),
+    removeAttachment: confirmation?.removeAttachment ?? false,
     savedCommits,
     hasSavedPhoto: await hasTaskPhoto(task.photo, task.photo_url),
     completedLate: taskCompletion(task)?.late ?? false,
@@ -592,34 +608,16 @@ export function editTask(req: TaskRequest, res: TaskResponse) {
 }
 
 /**
- * @route POST /task/:id/reopen
- * @description Reopen a completed task.
- */
-export function reopenTask(req: TaskRequest, res: TaskResponse) {
-  if (!acceptsTaskForm(req, res, [])) return;
-  if (!res.locals.task.is_done) return conflict(res, "이미 미완료인 작업입니다.");
-  return persistTaskChange(req, res, {
-    set: { is_done: false },
-    unset: {
-      complete_date: 1,
-      completion_deadline: 1,
-    },
-    fromDone: true,
-  });
-
-}
-
-/**
  * @route POST /task/:id/complete
- * @description Save evidence and mark the task complete.
+ * @description Complete a task or confirm a memo-only update.
  */
 export function completeTask(req: TaskRequest, res: TaskResponse) {
   return storeEvidence(req, res, true);
 }
 
 /**
- * @route POST /task/:id/evidence
- * @description Save the task memo and evidence.
+ * @route PUT /task/:id/complete
+ * @description Update evidence for a completed task.
  */
 export function saveTaskEvidence(req: TaskRequest, res: TaskResponse) {
   return storeEvidence(req, res, false);
@@ -630,27 +628,53 @@ async function storeEvidence(
   res: TaskResponse,
   completing: boolean,
 ) {
-  const fields = [
-    "memo",
-    "commits",
-    "keptCommits",
-    "editCommits",
-    "branch",
-    "commitRange",
+  const body = req.body ?? {};
+  const confirmingMemo = completing && body.confirmMemoOnly !== undefined;
+  const evidenceFields = [
+    "commits", "keptCommits", "editCommits", "branch", "commitRange",
+    "removePhoto",
   ];
 
-  if (!acceptsTaskForm(req, res, fields, true)) return;
+  const fields = [
+    "memo",
+    "removeAttachment",
+    ...(confirmingMemo ? ["confirmMemoOnly"] : evidenceFields),
+    ...(!completing ? ["confirmReopen"] : []),
+  ];
+
+  if (!acceptsTaskForm(req, res, fields, !confirmingMemo)) return;
   const task = res.locals.task;
   if (completing && task.is_done) return conflict(res, "이미 완료한 작업입니다.");
+  if (!completing && !task.is_done) {
+    return conflict(res, "완료된 작업의 자료만 수정할 수 있습니다.");
+  }
 
-  const body = req.body ?? {};
+  if (confirmingMemo && body.confirmMemoOnly !== "1") {
+    return invalidForm(res, "메모 저장 여부를 확인해주세요.");
+  }
+  if (body.removeAttachment !== undefined && body.removeAttachment !== "1") {
+    return invalidForm(res, "첨부 파일 제거 여부를 확인해주세요.");
+  }
+  if (body.removePhoto !== undefined && body.removePhoto !== "1") {
+    return invalidForm(res, "스크린샷 제거 여부를 확인해주세요.");
+  }
+
+  const removeAttachment = body.removeAttachment === "1";
+  const removePhoto = body.removePhoto === "1";
+  const reopening = removePhoto && task.is_done;
+  if (reopening && body.confirmReopen !== "1") {
+    return invalidForm(res, "스크린샷을 제거하고 미완료로 되돌릴지 확인해주세요.");
+  }
+  if (!reopening && body.confirmReopen !== undefined) {
+    return invalidForm(res, "완료 작업의 스크린샷을 제거할 때만 되돌릴 수 있습니다.");
+  }
+
   const memo = body.memo === undefined ? (task.memo ?? "") : body.memo;
   if (typeof memo !== "string" || memo.length > 500) {
     return invalidForm(res, "메모는 500자 이하로 입력해주세요.");
   }
 
-  const done = completing || task.is_done;
-  const completion = taskCompletion(task, done);
+  const completion = removePhoto ? null : taskCompletion(task, true);
   if (completion?.late && !memo.trim()) {
     return invalidForm(res, "마감 후 완료한 작업에는 메모를 입력해주세요.");
   }
@@ -725,20 +749,65 @@ async function storeEvidence(
   const photo = photoFile && readUploadedPhoto(photoFile);
   const attachment = attachmentFile && readUploadedAttachment(attachmentFile);
 
-  if (done) {
-    if (!photo && !(await hasTaskPhoto(task.photo, task.photo_url))) {
-      return invalidForm(res, "작업을 완료하려면 스크린샷을 첨부해주세요.");
-    }
-    if (!commits.length && !attachment && !task.attachment?.filename) {
-      return invalidForm(
-        res,
-        "스크린샷과 함께 커밋을 선택하거나 파일을 첨부해주세요.",
-      );
-
-    }
+  if (attachment && removeAttachment) {
+    return invalidForm(res, "첨부 파일 교체와 제거 중 한 가지를 선택해주세요.");
+  }
+  if (photo && removePhoto) {
+    return invalidForm(res, "스크린샷 교체와 제거 중 한 가지를 선택해주세요.");
   }
 
-  const change: TaskChange = { set: {} };
+  const hasPhoto = Boolean(photo) ||
+    await hasTaskPhoto(task.photo, task.photo_url);
+
+  if (removePhoto && !hasPhoto) {
+    return invalidForm(res, "제거할 스크린샷이 없습니다.");
+  }
+
+  const hasAttachment = Boolean(attachment) ||
+    (!removeAttachment && Boolean(task.attachment?.filename));
+
+  const memoOnly =
+    !hasPhoto &&
+    !hasAttachment &&
+    !storedCommits.length &&
+    !commits.length &&
+    typeof body.memo === "string" &&
+    memo.trim().length > 0;
+
+  if (completing && memoOnly) {
+    if (!confirmingMemo) {
+      return renderCompletionPage(req, res, {
+        memo,
+        removeAttachment,
+      });
+
+    }
+    return persistTaskChange(req, res, {
+      set: { memo },
+      ...(removeAttachment && { unset: { attachment: 1 } }),
+      fromDone: false,
+    });
+
+  }
+  if (confirmingMemo) {
+    return invalidForm(res, "메모만 입력한 미완료 작업에서 사용할 수 있습니다.");
+  }
+  if (!hasPhoto) {
+    return invalidForm(res, "작업을 완료하려면 스크린샷을 첨부해주세요.");
+  }
+  if (!removePhoto && !commits.length && !hasAttachment) {
+    return invalidForm(
+      res,
+      "스크린샷과 함께 커밋을 선택하거나 파일을 첨부해주세요.",
+    );
+
+  }
+
+  const change: TaskChange = {
+    set: {},
+    fromDone: !completing,
+  };
+
   if (body.memo !== undefined) change.set.memo = memo;
   if (body.editCommits === "1" || selected.length) change.set.commits = commits;
   if (addedShas.length) change.addedShas = addedShas;
@@ -746,9 +815,27 @@ async function storeEvidence(
     change.set.photo = photo;
     change.unset = { photo_url: 1 };
   }
+  if (removePhoto) {
+    change.unset = {
+      photo: 1,
+      photo_url: 1,
+    };
+
+    if (reopening) {
+      change.set.is_done = false;
+      change.unset.complete_date = 1;
+      change.unset.completion_deadline = 1;
+    }
+  }
   if (attachment) change.set.attachment = attachment;
+  if (removeAttachment) {
+    change.unset = {
+      ...change.unset,
+      attachment: 1,
+    };
+
+  }
   if (completing && completion) {
-    change.fromDone = false;
     change.set.is_done = true;
     change.set.complete_date = completion.completedAt;
     change.set.completion_deadline = completion.deadline;

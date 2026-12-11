@@ -486,13 +486,14 @@ describe("Team collaboration", { concurrency: false }, () => {
     async () => {
       await join();
       const task = await createTask();
+      attachCompletionEvidence(task);
       fixture.state.beforeLock = () => {
         fixture.state.projects.get(projectId).members = [];
       };
 
       assert.equal(
         (
-          await post(`/task/${task._id}/evidence`, member, {
+          await post(`/task/${task._id}/complete`, member, {
             memo: "참여 종료 후 저장 시도",
             version: "0",
           })
@@ -501,6 +502,7 @@ describe("Team collaboration", { concurrency: false }, () => {
       );
 
       assert.equal(task.is_done, false);
+      assert.equal(fixture.state.beforeLock, null);
 
       fixture.state.projects.get(projectId).members = [memberObjectId()];
       fixture.state.beforeLock = () => {

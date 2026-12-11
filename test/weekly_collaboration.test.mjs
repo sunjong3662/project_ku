@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import Task from "../dist/models/task_model.js";
 import {
   startTeamFixture,
+  projectId,
   ownerId,
   memberId,
   outsiderId,
@@ -332,6 +334,34 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       404,
     );
 
+  });
+
+  it("preserves a task moved to another week during deletion", async (t) => {
+    for (const title of ["이동할 작업", "기존 주차에 남을 작업"]) {
+      const created = await post(`/project/${projectId}/task`, owner, {
+        title,
+        scrum_week: "1",
+      });
+
+      assert.equal(created.status, 303);
+    }
+    const [task] = fixture.state.tasks.values();
+    const path = `/task/${task._id}`;
+    const findTask = Task.findById.bind(Task);
+    t.mock.method(Task, "findById", async (id) => {
+      const snapshot = await findTask(id);
+      const moved = await post(path + "?_method=PUT", owner, {
+        scrum_week: "2",
+      });
+
+      assert.equal(moved.status, 303);
+      return snapshot;
+    }, { times: 1 });
+
+    const deleted = await post(path + "?_method=DELETE", owner);
+    assert.equal(deleted.status, 409);
+    assert.equal(fixture.state.tasks.get(String(task._id)).scrum_week, 2);
+    assert.equal(fixture.state.tasks.size, 2);
   });
 
 });

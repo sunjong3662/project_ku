@@ -294,6 +294,14 @@ describe("Task HTTP routes", () => {
 
       assert.equal(options.runValidators, true);
 
+      if (
+        update.$set.scrum_week != null && task.scrum_week != null &&
+        update.$set.scrum_week !== task.scrum_week
+      ) {
+        assert.equal(options.session, dbSession);
+        assert.equal(options.session.checkedTaskId, task._id);
+      }
+
       const addedCommit = update.$set.commits?.some(
         (commit) => !task.commits.includes(commit),
       );
@@ -633,9 +641,13 @@ describe("Task HTTP routes", () => {
       assert.equal(providerCalls, calls);
       assert.match(metadata, /name="title"/);
       assert.match(metadata, /name="assignee_id"/);
-      assert.match(metadata, /name="deadline"/);
-      assert.match(metadata, /value="2026-12-23T00:00"/);
-      assert.doesNotMatch(metadata, /name="(?:status|memo|photo|commits)"/);
+      assert.match(metadata, /name="scrum_week"/);
+      assert.match(metadata, /<option value="2"[^>]*\bselected\b/);
+      assert.doesNotMatch(
+        metadata,
+        /name="(?:deadline|status|memo|photo|commits)"/,
+      );
+
       assert.ok(!metadata.includes(taskPath + "/reopen"));
 
       const completePage = await request(taskPath + "/complete?branch=main", {
@@ -657,7 +669,7 @@ describe("Task HTTP routes", () => {
       assert.doesNotMatch(evidence, /임시 저장|\/evidence"|formaction=/);
       assert.doesNotMatch(
         evidence,
-        /name="(?:status|title|assignee_id|deadline)"/,
+        /name="(?:status|title|assignee_id|deadline|scrum_week)"/,
       );
 
       const finish = new FormData();
@@ -1025,15 +1037,22 @@ describe("Task HTTP routes", () => {
     async (t) => {
       const cookie = await login(alice);
       const deadline = Date.parse("2026-12-10T00:00:00+09:00");
-      const nextDeadline = "2026-12-11T00:00";
+      project.created_at = new Date("2026-12-03T09:30:00+09:00");
+      project.total_weeks = 2;
       t.mock.timers.enable({
         apis: ["Date"],
         now: deadline + 1,
       });
 
       const task = seed({
+        scrum_week: 1,
         deadline: new Date(deadline),
         photo: { contentType: "image/gif" },
+      });
+
+      seed({
+        _id: "507f1f77bcf86cd799439015",
+        scrum_week: 1,
       });
 
       for (const fields of [{}, { memo: "  \t" }]) {
@@ -1064,8 +1083,8 @@ describe("Task HTTP routes", () => {
       assert.equal(task.completion_deadline.getTime(), deadline);
       assert.match(await taskDetail(cookie), /마감 후 완료/);
 
-      const extend = await updateTask(cookie, { deadline: nextDeadline });
-      const extendedMs = Date.parse(nextDeadline + ":00+09:00");
+      const extend = await updateTask(cookie, { scrum_week: "2" });
+      const extendedMs = Date.parse("2026-12-17T00:00:00+09:00");
 
       assert.equal(extend.status, 303);
       assert.equal(task.deadline.getTime(), extendedMs);
@@ -1152,7 +1171,7 @@ describe("Task HTTP routes", () => {
       const metadata = [
         { title: "변경 시도" },
         { assignee_id: alice },
-        { deadline: "2026-12-11T00:00" },
+        { scrum_week: "1" },
       ];
 
       const evidence = [
@@ -1207,6 +1226,7 @@ describe("Task HTTP routes", () => {
     "uses recorded completion dates on legacy tasks without a snapshot",
     async () => {
       const cookie = await login(alice);
+      project.created_at = new Date("2026-12-01T09:30:00+09:00");
       const task = seed({
         is_done: true,
         deadline: new Date("2026-12-09T09:30:37.123+09:00"),
@@ -1222,24 +1242,70 @@ describe("Task HTTP routes", () => {
 
       const initialDeadline = task.deadline.getTime();
       const completedAt = task.complete_date.getTime();
-      const sameMinute = await updateTask(cookie, {
+      const editor = await request(`/task/${taskId}/edit`, { cookie });
+
+      assert.equal(editor.status, 200);
+      assert.match(await editor.text(), /<option value=""[^>]*\bselected\b/);
+
+      const keepUnassigned = await updateTask(cookie, {
         title: "기존 작업",
-        deadline: "2026-12-09T09:30",
+        scrum_week: "",
       });
 
-      assert.equal(sameMinute.status, 303);
+      assert.equal(keepUnassigned.status, 303);
+      assert.equal(task.scrum_week, undefined);
       assert.equal(task.deadline.getTime(), initialDeadline);
       assert.equal(task.completion_deadline, undefined);
 
-      const response = await updateTask(cookie, {
-        deadline: "2027-01-01T00:00",
-      });
+      const response = await updateTask(cookie, { scrum_week: "2" });
 
       assert.equal(response.status, 303);
-      assert.equal(task.deadline.toISOString(), "2026-12-31T15:00:00.000Z");
+      assert.equal(task.scrum_week, 2);
+      assert.equal(task.deadline.toISOString(), "2026-12-14T15:00:00.000Z");
       assert.equal(task.completion_deadline.getTime(), initialDeadline);
       assert.equal(task.complete_date.getTime(), completedAt);
       assert.match(await taskDetail(cookie), /마감 후 완료/);
+    },
+  );
+
+  it(
+    "moves tasks only within the plan and keeps the source week occupied",
+    async () => {
+      const cookie = await login(alice);
+      project.created_at = new Date("2026-12-08T16:25:00Z");
+      project.total_weeks = 2;
+      const task = seed({ scrum_week: 1 });
+      const originalDeadline = task.deadline.getTime();
+
+      for (const week of ["", "0", "-1", "3", "1.5", "invalid"]) {
+        const invalid = await updateTask(cookie, { scrum_week: week });
+        assert.equal(invalid.status, 400, week);
+      }
+      const denied = await updateTask(cookie, {
+        scrum_week: "2",
+        title: "Must not change",
+      });
+
+      assert.equal(denied.status, 409);
+      assert.equal(writes, 0);
+      assert.equal(task.title, "Original task");
+      assert.equal(task.scrum_week, 1);
+      assert.equal(task.deadline.getTime(), originalDeadline);
+
+      const sameWeek = await updateTask(cookie, { scrum_week: "1" });
+      assert.equal(sameWeek.status, 303);
+      assert.equal(task.deadline.getTime(), originalDeadline);
+
+      const sibling = seed({
+        _id: "507f1f77bcf86cd799439015",
+        scrum_week: 1,
+      });
+
+      const moved = await updateTask(cookie, { scrum_week: "2" });
+      assert.equal(moved.status, 303);
+      assert.equal(task.scrum_week, 2);
+      assert.equal(task.deadline.toISOString(), "2026-12-22T15:00:00.000Z");
+      assert.equal(sibling.scrum_week, 1);
     },
   );
 
@@ -2023,7 +2089,7 @@ describe("Task HTTP routes", () => {
       seed();
       for (const fields of [
         { title: " " },
-        { deadline: "2026-02-30T09:00" },
+        { deadline: "2026-12-11T00:00" },
       ]) {
         assert.equal((await updateTask(cookie, fields)).status, 400);
       }

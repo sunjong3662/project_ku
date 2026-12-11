@@ -140,11 +140,27 @@ function readTaskWeek(value: unknown, totalWeeks: number) {
   return week >= 1 && week <= totalWeeks ? week : null;
 }
 
+async function renderTaskForm(
+  res: TaskResponse,
+  task: InstanceType<typeof Task> | null,
+  selectedWeek: number | null,
+) {
+  const { project, currentUser } = res.locals;
+  return res.render("tasks/form", {
+    title: task ? "작업 수정" : "작업 생성",
+    task,
+    selectedWeek,
+    totalWeeks: project.total_weeks ?? maxProjectWeeks,
+    people: await projectPeople(project, currentUser),
+  });
+
+}
+
 /**
  * @route GET /project/:id/task
  * @description Show the task creation form.
  */
-export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
+export function createTaskPage(req: TaskRequest, res: TaskResponse) {
   const project = res.locals.project;
   const totalWeeks = project.total_weeks ?? maxProjectWeeks;
   const currentWeek = currentProjectWeek(projectCreatedAt(project), new Date());
@@ -156,13 +172,7 @@ export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
     return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
   }
 
-  return res.render("tasks/create", {
-    title: "작업 생성",
-    project_id: req.params.id,
-    totalWeeks,
-    selectedWeek,
-    people: await projectPeople(project, res.locals.currentUser),
-  });
+  return renderTaskForm(res, null, selectedWeek);
 }
 
 /**
@@ -216,7 +226,7 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   return res.redirect(303, `/project/${projectId}/tasks`);
 }
 
-async function canDeleteTask(
+async function canLeaveTaskWeek(
   task: Pick<InstanceType<typeof Task>, "_id" | "project_id" | "scrum_week">,
   session?: mongoose.ClientSession,
 ) {
@@ -243,7 +253,7 @@ function savedCommitLabel(commit: string) {
 export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const completion = taskCompletion(task);
-  const canDelete = await canDeleteTask(task);
+  const canDelete = await canLeaveTaskWeek(task);
   const people = await projectPeople(
     res.locals.project,
     res.locals.currentUser,
@@ -298,46 +308,13 @@ function unusedCommitsFirst(a: { used: boolean }, b: { used: boolean }) {
   return Number(a.used) - Number(b.used);
 }
 
-function koreanDeadlineInput(date: Date) {
-  const koreaOffset = 9 * 60 * 60 * 1000;
-  return new Date(date.getTime() + koreaOffset).toISOString().slice(0, 16);
-}
-
-function readEditedDeadline(input: unknown, stored: Date) {
-  if (
-    typeof input !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input) ||
-    input.startsWith("0000-")
-  ) {
-    return null;
-  }
-
-  if (input === koreanDeadlineInput(stored)) return stored;
-  const date = new Date(input + ":00+09:00");
-  if (!Number.isFinite(date.getTime()) || koreanDeadlineInput(date) !== input) {
-    return null;
-  }
-  return date;
-}
-
 /**
  * @route GET /task/:id/edit
  * @description Show the task edit form.
  */
-export async function getEditPage(req: TaskRequest, res: TaskResponse) {
+export function getEditPage(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
-  const people = await projectPeople(
-    res.locals.project,
-    res.locals.currentUser,
-  );
-
-  return res.render("tasks/form", {
-    title: "작업 수정",
-    task,
-    people,
-    deadline: koreanDeadlineInput(task.deadline),
-  });
-
+  return renderTaskForm(res, task, task.scrum_week ?? null);
 }
 
 /**
@@ -515,6 +492,7 @@ type TaskChange = {
   set: Record<string, unknown>;
   unset?: Record<string, 1>;
   assignee?: string | null;
+  week?: number;
   addedShas?: string[];
   fromDone?: boolean;
 };
@@ -535,15 +513,6 @@ async function persistTaskChange(
     ...(change.fromDone === false && { is_done: { $ne: true } }),
   };
 
-  const update = {
-    $set: {
-      ...change.set,
-      updated_by: userId,
-    },
-    ...(change.unset && { $unset: change.unset }),
-    $inc: { __v: 1 },
-  };
-
   try {
     await Project.db.transaction(async (session) => {
       const project = await lockProject(task.project_id, userId, session);
@@ -553,6 +522,29 @@ async function persistTaskChange(
       ) {
         throw new TaskEditConflict(changedMessage);
       }
+
+      const fields: Record<string, unknown> = {
+        ...change.set,
+        updated_by: userId,
+      };
+
+      if (change.week !== undefined) {
+        if (change.week > (project.total_weeks ?? maxProjectWeeks)) {
+          throw new TaskEditConflict(changedMessage);
+        }
+        if (!(await canLeaveTaskWeek(task, session))) {
+          throw new TaskEditConflict(
+            "이 주차의 마지막 작업입니다. 작업을 하나 더 추가한 뒤 주차를 변경해주세요.",
+          );
+
+        }
+        fields.scrum_week = change.week;
+        fields.deadline = weekDeadline(projectCreatedAt(project), change.week);
+        if (task.is_done && !task.completion_deadline) {
+          fields.completion_deadline = task.deadline;
+        }
+      }
+
       if (change.addedShas?.length) {
         const used = await otherTaskCommitShas(
           task.project_id,
@@ -568,10 +560,18 @@ async function persistTaskChange(
         }
       }
 
-      const updated = await Task.findOneAndUpdate(filter, update, {
-        runValidators: true,
-        session,
-      });
+      const updated = await Task.findOneAndUpdate(
+        filter,
+        {
+          $set: fields,
+          ...(change.unset && { $unset: change.unset }),
+          $inc: { __v: 1 },
+        },
+        {
+          runValidators: true,
+          session,
+        },
+      );
 
       if (!updated) throw new TaskEditConflict(changedMessage);
     });
@@ -585,10 +585,13 @@ async function persistTaskChange(
 
 /**
  * @route PUT /task/:id
- * @description Update the task title, assignee, or deadline.
+ * @description Update the task title, assignee, or project week.
  */
 export function editTask(req: TaskRequest, res: TaskResponse) {
-  if (!acceptsTaskForm(req, res, ["title", "assignee_id", "deadline"])) return;
+  if (!acceptsTaskForm(req, res, ["title", "assignee_id", "scrum_week"])) {
+    return;
+  }
+
   const task = res.locals.task;
   const body = req.body ?? {};
   const change: TaskChange = { set: {} };
@@ -604,15 +607,15 @@ export function editTask(req: TaskRequest, res: TaskResponse) {
     change.set.assignee_id = assignee;
     change.assignee = assignee;
   }
-  if (Object.hasOwn(body, "deadline")) {
-    const deadline = readEditedDeadline(body.deadline, task.deadline);
-    if (!deadline) return invalidForm(res, "마감 일시를 확인해주세요.");
-    if (deadline.getTime() !== task.deadline.getTime()) {
-      if (task.is_done && !task.completion_deadline) {
-        change.set.completion_deadline = task.deadline;
-      }
-      change.set.deadline = deadline;
+
+  const keepUnassigned = body.scrum_week === "" && task.scrum_week == null;
+  if (Object.hasOwn(body, "scrum_week") && !keepUnassigned) {
+    const totalWeeks = res.locals.project.total_weeks ?? maxProjectWeeks;
+    const week = readTaskWeek(body.scrum_week, totalWeeks);
+    if (week === null) {
+      return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
     }
+    if (week !== task.scrum_week) change.week = week;
   }
   return persistTaskChange(req, res, change);
 }
@@ -863,6 +866,7 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
   const filter = {
     _id: task._id,
     project_id: projectId,
+    scrum_week: task.scrum_week ?? null,
   };
 
   async function deleteFromWeek(session: mongoose.ClientSession) {
@@ -870,8 +874,10 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
     const project = await lockProject(projectId, req.session.userId!, session);
 
     if (!project) return null;
-    if (!(await canDeleteTask(task, session))) throw new LastWeeklyTask();
-    return Task.findOneAndDelete(filter, { session });
+    if (!(await canLeaveTaskWeek(task, session))) throw new LastWeeklyTask();
+    const deleted = await Task.findOneAndDelete(filter, { session });
+    if (!deleted) throw new TaskEditConflict(changedMessage);
+    return deleted;
   }
 
   try {
@@ -879,6 +885,7 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
 
     if (!deleted) return notFound(res);
   } catch (error) {
+    if (error instanceof TaskEditConflict) return conflict(res, error.message);
     if (!(error instanceof LastWeeklyTask)) throw error;
     return res.status(409).render("error", {
       title: "작업을 삭제할 수 없습니다",

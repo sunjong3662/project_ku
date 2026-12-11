@@ -1,14 +1,16 @@
 <%
   const listEmptyMessage = typeof emptyMessage === 'string'
     ? emptyMessage : '아직 등록된 작업이 없습니다.';
-  const completionForTask = typeof taskCompletion === 'function'
-    ? taskCompletion
-    : task => task.is_done && task.complete_date ? {
-      late: new Date(task.complete_date) > new Date(task.completion_deadline || task.deadline),
-    } : null;
+  const dateOptions = { timeZone: 'Asia/Seoul' };
 %>
 <% if (!tasks.length) { %>
   <p class="mb-0 p-5 fg-secondary"><%= listEmptyMessage %></p>
+<% } else if (typeof titlesOnly !== 'undefined' && titlesOnly) { %>
+  <ul class="mx-5 my-0 py-3 ps-5 fg-secondary text-break">
+    <% for (const task of tasks) { %>
+      <li><%= task.title %></li>
+    <% } %>
+  </ul>
 <% } else { %>
   <ul class="list-group list-group-flush">
     <% const now = new Date(); %>
@@ -21,12 +23,12 @@
         let theme = overdue ? 'danger' : 'secondary';
         let status = overdue ? '기한 지남' : '미완료';
         if (task.is_done) {
-          const late = completionForTask(task)?.late;
+          const late = taskCompletion(task)?.late;
           theme = late ? 'warning' : 'success';
           status = late ? '마감 후 완료' : '완료';
         }
       %>
-      <li class="list-group-item list-group-item-action d-flex align-items-start
+      <li class="list-group-item list-group-item-action d-flex align-items-center
         justify-content-between gap-3">
         <div class="d-grid gap-1 min-w-0 text-break">
           <a class="stretched-link w-fit fw-semibold
@@ -41,12 +43,13 @@
           <% if (date) { %>
             <span id="<%= dateId %>"
               class="small <%= overdue ? 'fg-danger' : 'fg-secondary' %>">
-              <%= new Date(date).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) %>
+              <%= new Date(date).toLocaleString('ko-KR', dateOptions) %>
               <%= task.is_done ? '완료' : '까지' %>
             </span>
           <% } %>
         </div>
-        <span id="<%= statusId %>" class="badge badge-subtle theme-<%= theme %>">
+        <span id="<%= statusId %>"
+          class="badge badge-subtle theme-<%= theme %>">
           <%= status %>
         </span>
       </li>

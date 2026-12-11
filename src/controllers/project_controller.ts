@@ -1,6 +1,10 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
-import Project, { maxProjectWeeks, projectRepository } from "../models/project_model.js";
+import Project, {
+  maxProjectWeeks,
+  projectRepository,
+} from "../models/project_model.js";
+
 import Task, { taskCompletion } from "../models/task_model.js";
 import {
   createWeeklyTasks,
@@ -8,13 +12,20 @@ import {
   parseWeekPlan,
   weekDeadline,
 } from "../module/project_weeks.js";
-import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
+
+import {
+  isProjectOwner,
+  projectAccessFilter,
+  projectPeople,
+} from "../module/project_access.js";
+
 import {
   projectFieldInputs,
   projectFieldLimits,
   projectFieldTypes,
   readProjectFields,
 } from "../module/project_fields.js";
+
 import type { ProjectField } from "../module/project_fields.js";
 import {
   getCommits,
@@ -32,13 +43,20 @@ function readProjectForm(
   const custom = readProjectFields(body, currentFields);
   const values = {
     title: typeof body.title === "string" ? body.title.trim() : "",
-    description: typeof body.description === "string" ? body.description.trim() : "",
+    description:
+      typeof body.description === "string" ? body.description.trim() : "",
     git_repo: typeof input === "string" ? input.trim() : currentRepo,
     custom_fields: custom.values,
   };
+
   const errors: Record<string, string> = {};
+
   if (custom.error) errors.custom_fields = custom.error;
-  if (typeof body.title !== "string" || !values.title || values.title.length > 100) {
+  if (
+    typeof body.title !== "string" ||
+    !values.title ||
+    values.title.length > 100
+  ) {
     errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
   if (
@@ -64,6 +82,7 @@ function readProjectForm(
       custom_fields: custom.fields,
     },
   };
+
 }
 
 function projectNotFound(res: Response) {
@@ -72,12 +91,19 @@ function projectNotFound(res: Response) {
     statusCode: 404,
     message: "프로젝트가 없거나 접근할 수 없습니다.",
   });
+
 }
 
 function ownerFilter(req: Request) {
   const id = req.params.id;
-  if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id)) return null;
-  return { _id: id, owner_id: req.session.userId! };
+  if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))
+    return null;
+
+  return {
+    _id: id,
+    owner_id: req.session.userId!,
+  };
+
 }
 
 async function findOwnedProject(req: Request) {
@@ -88,7 +114,9 @@ async function findOwnedProject(req: Request) {
 
 async function findAccessibleProject(req: Request) {
   const id = req.params.id;
-  if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id)) return null;
+  if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))
+    return null;
+
   return Project.findOne(projectAccessFilter(req.session.userId!, id)).lean();
 }
 
@@ -126,50 +154,85 @@ async function renderForm(
     fieldTypes: projectFieldTypes,
     fieldLimits: projectFieldLimits,
   });
+
 }
 
 export async function getProjects(req: Request, res: Response) {
   const projects = await Project.find(projectAccessFilter(req.session.userId!))
     .sort({ created_at: -1 })
     .lean();
+
   let search = "";
   const searchInput = req.query.q;
-  if (typeof searchInput === "string") search = searchInput.trim().slice(0, 100);
+
+  if (typeof searchInput === "string")
+    search = searchInput.trim().slice(0, 100);
+
   let sort = "newest";
   const sortInput = req.query.sort;
+
   if (sortInput === "oldest" || sortInput === "title") sort = sortInput;
   const keyword = search.toLocaleLowerCase("ko-KR");
   const filtered = projects.filter((project) =>
-    `${project.title}\n${project.description}`.toLocaleLowerCase("ko-KR").includes(keyword),
+    `${project.title}\n${project.description}`
+      .toLocaleLowerCase("ko-KR")
+      .includes(keyword),
   );
+
   if (sort === "oldest") filtered.reverse();
-  if (sort === "title") filtered.sort((a, b) => a.title.localeCompare(b.title, "ko-KR"));
+  if (sort === "title")
+    filtered.sort((a, b) => a.title.localeCompare(b.title, "ko-KR"));
 
   const pageSize = 9;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   let requestedPage = 1;
   const pageInput = req.query.page;
-  if (typeof pageInput === "string" && /^\d+$/.test(pageInput)) requestedPage = Number(pageInput);
+
+  if (typeof pageInput === "string" && /^\d+$/.test(pageInput))
+    requestedPage = Number(pageInput);
+
   const page = Math.min(totalPages, Math.max(1, requestedPage));
   const pageUrl = (page: number) =>
-    `/projects?${new URLSearchParams({ q: search, sort, page: String(page) })}`;
+    `/projects?${new URLSearchParams({
+      q: search,
+      sort,
+      page: String(page),
+    })}`;
+
   const startIndex = (page - 1) * pageSize;
   const pageProjects = filtered
     .slice(startIndex, page * pageSize)
     .map((project) => ({
       ...project,
       git_repo: projectRepository(project),
-      progress: { total: 0, completed: 0, percent: 0 },
+      progress: {
+        total: 0,
+        completed: 0,
+        percent: 0,
+      },
     }));
+
   if (pageProjects.length) {
     const visibleIds = pageProjects.map((project) => project._id);
     const tasks = await Task.find({ project_id: { $in: visibleIds } })
       .select("project_id is_done")
       .lean();
-    const counts = new Map<string, { total: number; completed: number }>();
+
+    const counts = new Map<
+      string,
+      {
+        total: number;
+        completed: number;
+      }
+    >();
+
     for (const task of tasks) {
       const id = String(task.project_id);
-      const count = counts.get(id) || { total: 0, completed: 0 };
+      const count = counts.get(id) || {
+        total: 0,
+        completed: 0,
+      };
+
       count.total++;
       if (task.is_done) count.completed++;
       counts.set(id, count);
@@ -182,11 +245,13 @@ export async function getProjects(req: Request, res: Response) {
         completed: count.completed,
         percent: Math.round((count.completed / count.total) * 100),
       };
+
     }
   }
   let notice = "";
   if (req.query.deleted === "1") notice = "프로젝트를 삭제했습니다.";
   else if (req.query.left === "1") notice = "프로젝트에서 나왔습니다.";
+
   return res.render("projects/index", {
     title: "내 프로젝트들",
     projects: pageProjects,
@@ -199,6 +264,7 @@ export async function getProjects(req: Request, res: Response) {
     resultCount: filtered.length,
     notice,
   });
+
 }
 
 export function newProject(req: Request, res: Response) {
@@ -210,20 +276,24 @@ export function newProject(req: Request, res: Response) {
     totalWeeks: "1",
     weekPlans: [[]],
   });
+
 }
 
 function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
   const raw = body.totalWeeks;
-  const totalWeeks = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
+  const totalWeeks =
+    typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
 
   const count = Number(totalWeeks);
-  const validCount = /^\d+$/.test(totalWeeks) && count >= 1 && count <= maxProjectWeeks;
+  const validCount =
+    /^\d+$/.test(totalWeeks) && count >= 1 && count <= maxProjectWeeks;
 
   const errors: Record<string, string> = {};
   const fields = Object.keys(body).filter((key) => key.startsWith("weekPlan"));
 
   // 기간이 잘못되어도 이미 입력한 유효한 주차의 제목은 다시 표시한다.
   let visibleWeeks = validCount ? count : 1;
+
   for (const field of fields) {
     const week = Number(field.slice("weekPlan".length));
     if (
@@ -233,7 +303,9 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
       field !== `weekPlan${week}` ||
       (validCount && week > count)
     ) {
-      if (!preparing) errors.totalWeeks = "선택한 기간 안의 주차만 등록해주세요.";
+      if (!preparing)
+        errors.totalWeeks = "선택한 기간 안의 주차만 등록해주세요.";
+
     } else if (!validCount) {
       visibleWeeks = Math.max(visibleWeeks, week);
     }
@@ -247,11 +319,17 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
     const week = index + 1;
     const key = `weekPlan${week}`;
     const plan = parseWeekPlan(body[key]);
+
     if (!preparing && plan.error) errors[key] = `${week}주차: ${plan.error}`;
     return plan.titles;
   });
 
-  return { totalWeeks, weekPlans, errors };
+  return {
+    totalWeeks,
+    weekPlans,
+    errors,
+  };
+
 }
 
 export async function createProject(req: Request, res: Response) {
@@ -259,7 +337,12 @@ export async function createProject(req: Request, res: Response) {
   const { values, errors, fields } = readProjectForm(body);
   const preparing = body.prepareWeeks === "1";
   const schedule = readWeekPlans(body, preparing);
-  const formErrors = preparing ? schedule.errors : { ...errors, ...schedule.errors };
+  const formErrors = preparing
+    ? schedule.errors
+    : {
+        ...errors,
+        ...schedule.errors,
+      };
 
   if (preparing || Object.keys(formErrors).length) {
     return renderForm(
@@ -273,6 +356,7 @@ export async function createProject(req: Request, res: Response) {
       },
       formErrors,
     );
+
   }
 
   const createdAt = new Date();
@@ -306,13 +390,18 @@ export async function getProject(req: Request, res: Response) {
   if (!project) return projectNotFound(res);
 
   const tasks = await Task.find({ project_id: project._id })
-    .select("title deadline is_done complete_date completion_deadline scrum_week assignee_id")
+    .select(
+      "title deadline is_done complete_date completion_deadline scrum_week assignee_id",
+    )
     .sort({ deadline: 1 })
     .lean();
+
   const people = await projectPeople(project, res.locals.currentUser);
   const assignedTasks = tasks.map((task) => ({
     ...task,
-    assigneeName: people.find((person) => person.id === String(task.assignee_id))?.name || "미지정",
+    assigneeName:
+      people.find((person) => person.id === String(task.assignee_id))?.name ||
+      "미지정",
   }));
 
   const createdAt = project.created_at ?? project._id.getTimestamp();
@@ -325,6 +414,7 @@ export async function getProject(req: Request, res: Response) {
       if (task.scrum_week != null) return task.scrum_week === weekNumber;
       return task.deadline >= start && task.deadline < end;
     });
+
   }
 
   let notice = "";
@@ -343,11 +433,10 @@ export async function getProject(req: Request, res: Response) {
     taskCompletion,
     totalCount: tasks.length,
     completedCount: tasks.filter((task) => task.is_done).length,
-    tasks: assignedTasks,
-    people,
     isOwner: isProjectOwner(project, req.session.userId),
     notice,
   });
+
 }
 
 export async function editProject(req: Request, res: Response) {
@@ -358,6 +447,7 @@ export async function editProject(req: Request, res: Response) {
     git_repo: projectRepository(project),
     custom_fields: projectFieldInputs(project.custom_fields || []),
   });
+
 }
 
 export async function updateProject(req: Request, res: Response) {
@@ -369,19 +459,34 @@ export async function updateProject(req: Request, res: Response) {
     projectRepository(project),
     project.custom_fields || [],
   );
-  if (Object.keys(errors).length) return renderForm(req, res, project, values, errors);
+
+  if (Object.keys(errors).length)
+    return renderForm(req, res, project, values, errors);
+
   const changes: Partial<typeof fields> = { ...fields };
   if (
-    !["custom_fields", "custom_fields_present", "custom_label", "custom_type", "custom_value"].some(
-      (key) => Object.hasOwn(req.body ?? {}, key),
-    )
+    ![
+      "custom_fields",
+      "custom_fields_present",
+      "custom_label",
+      "custom_type",
+      "custom_value",
+    ].some((key) => Object.hasOwn(req.body ?? {}, key))
   )
     delete changes.custom_fields;
+
   const updated = await Project.findOneAndUpdate(
-    { _id: project._id, owner_id: req.session.userId! },
-    { $set: changes, $unset: { git_repo_url: 1 } },
+    {
+      _id: project._id,
+      owner_id: req.session.userId!,
+    },
+    {
+      $set: changes,
+      $unset: { git_repo_url: 1 },
+    },
     { runValidators: true },
   );
+
   if (!updated) return projectNotFound(res);
   return res.redirect(303, `/project/${project._id}?updated=1`);
 }
@@ -400,6 +505,7 @@ export async function deleteProject(req: Request, res: Response) {
     await Project.db.collection("scrumweeks").deleteMany(related, { session });
     return true;
   });
+
   if (!removed) return projectNotFound(res);
   return res.redirect(303, "/projects?deleted=1");
 }

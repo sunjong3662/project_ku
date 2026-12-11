@@ -1,0 +1,2 @@
+<% for (const [index, line] of String(text ?? '').split(/\r\n?|\n/).entries()) { -%>
+<% if (index) { %><br><% } %><%= line %><% } -%>

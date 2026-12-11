@@ -426,17 +426,17 @@ describe("Project CRUD", { concurrency: false }, () => {
       if (completions.length > 0 && completed === completions.length) {
         assert.match(
           row,
-          new RegExp(`class="ku-project-list-complete"[^>]+title="${completed} / ${completions.length}개 완료"`),
+          new RegExp(`title="${completed} / ${completions.length}개 완료"`),
         );
         assert.match(row, /<span\b[^>]*aria-hidden="true"[^>]*>\s*✓\s*<\/span>/);
         assert.match(row, /<\/span>\s*완료\s*<\/span>/);
         assert.doesNotMatch(row, /role="progressbar"/);
         assert.doesNotMatch(row, /100%/);
       } else {
-        assert.doesNotMatch(row, /ku-project-list-complete/);
+        assert.doesNotMatch(row, /모든 작업\s*<\/span>\s*완료/);
         assert.match(
           row,
-          new RegExp(`class="ku-project-list-progress-value"[^>]*>${percent}%<`),
+          new RegExp(`<span\\b[^>]*>${percent}%</span>`),
         );
         assert.match(
           row,
@@ -558,7 +558,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     const rejected = await (await request("/projects", { cookie: auth.cookie })).text();
     assert.ok(!rejected.includes("example.invalid"));
     assert.ok(!rejected.includes("data-profile-avatar"));
-    assert.ok(rejected.includes("ku-avatar-fallback"));
+    assert.match(rejected, /<span\s*>U<\/span>/);
   });
 
   it("shows project-wide progress and both empty weekly lists", async (t) => {

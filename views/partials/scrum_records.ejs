@@ -1,17 +1,41 @@
-  <section aria-labelledby="scrumRecordsTitle">
-    <h2 class="ku-section-title" id="scrumRecordsTitle">이번 주 기록 <span class="fg-secondary"><%= rows.length %></span></h2>
-    <% if (!rows.length) { %><div class="ku-panel ku-scrum-empty"><p class="fg-secondary mb-0">아직 이 주에 작성한 스크럼이 없습니다. 첫 기록을 남겨보세요.</p></div><% } %>
-    <div class="ku-scrum-records">
-      <% for (const record of rows) { %>
-      <article class="ku-panel ku-scrum-record">
-        <header><strong class="ku-break"><%= record.author_name %></strong><time datetime="<%= record.day %>"><%= record.day %></time></header>
+<section aria-labelledby="scrumRecordsTitle">
+  <h2 class="h5 mb-4" id="scrumRecordsTitle">
+    이번 주 기록 <span class="badge badge-subtle theme-secondary"><%= rows.length %></span>
+  </h2>
+  <% if (!rows.length) { %>
+  <p class="card card-body fg-secondary">아직 이 주에 작성한 스크럼이 없습니다. 첫 기록을 남겨보세요.</p>
+  <% } %>
+  <div class="vstack gap-4">
+    <% for (const record of rows) { %>
+    <article class="card">
+      <header class="card-header flex-row flex-wrap justify-content-between gap-3">
+        <strong class="text-break"><%= record.author_name %></strong>
+        <time class="fg-secondary fs-sm" datetime="<%= record.day %>"><%= record.day %></time>
+      </header>
+      <div class="card-body">
         <% for (const [field, label] of [['done', '한 일'], ['next', '다음 할 일'], ['blockers', '막힌 점']]) { %>
-        <% if (record[field]) { %><section><h3><%= label %></h3><p class="ku-break"><%= record[field] %></p></section><% } %>
+        <% if (record[field]) { %>
+        <section>
+          <h3 class="h6 mb-1"><%= label %></h3>
+          <p class="text-break mb-0"><%- include('multiline_text', { text: record[field] }) %></p>
+        </section>
         <% } %>
-        <% if (String(record.author_id) === String(currentUser._id)) { %>
-        <footer><a class="ku-text-link" href="/project/<%= project._id %>/scrum/<%= record._id %>/edit">수정</a><details class="ku-inline-confirm"><summary>삭제</summary><form method="post" action="/project/<%= project._id %>/scrum/<%= record._id %>"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-outline theme-danger btn-sm" type="submit">삭제 확인</button></form></details></footer>
         <% } %>
-      </article>
+      </div>
+      <% if (String(record.author_id) === String(currentUser._id)) { %>
+      <footer class="card-footer d-flex flex-wrap align-items-start gap-4 fs-sm">
+        <a href="/project/<%= project._id %>/scrum/<%= record._id %>/edit">수정</a>
+        <details>
+          <summary class="fg-danger">삭제</summary>
+          <form method="post" class="mt-3" action="/project/<%= project._id %>/scrum/<%= record._id %>">
+            <input type="hidden" name="_method" value="DELETE">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn-outline theme-danger btn-sm" type="submit">삭제 확인</button>
+          </form>
+        </details>
+      </footer>
       <% } %>
-    </div>
-  </section>
+    </article>
+    <% } %>
+  </div>
+</section>

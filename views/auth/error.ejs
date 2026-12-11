@@ -1,18 +1,28 @@
 <%- include('../partials/head') %>
-<body class="ku-auth-page ku-auth-error">
-  <main class="form-signin w-100 m-auto ku-auth-content">
-    <a class="ku-brand rounded mb-7" href="/login">
-      <img src="/images/project-ku-icon.png" alt="" width="40" height="40" />
-      <span>Project: KU</span>
-    </a>
-    <p class="fg-secondary fs-sm mb-3">오류 <%= statusCode %></p>
-    <h1 class="fs-2xl mb-3"><%= title %></h1>
-    <p class="mb-7"><%= message %></p>
-    <div class="d-flex gap-3 flex-wrap">
-      <a class="btn-solid theme-primary" href="<%= retryUrl %>">
-        <%= retryLabel %>
-      </a>
-      <a class="btn-outline theme-secondary" href="/login">로그인 화면으로</a>
+<body class="bg-2">
+  <main class="container">
+    <div class="row justify-content-center align-items-center min-dvh-100 py-6">
+      <div class="col-12 sm:col-9 md:col-7 lg:col-5">
+        <div class="card">
+          <div class="card-body p-6 md:p-7">
+            <a class="d-inline-flex align-items-center gap-3 fg-body
+              fw-bold text-decoration-none mb-5" href="/login">
+              <img class="rounded" src="/images/project-ku-icon.png" alt=""
+                width="40" height="40" />
+              Project: KU
+            </a>
+            <p class="fg-secondary fs-sm mb-2">오류 <%= statusCode %></p>
+            <h1 class="h3"><%= title %></h1>
+            <p class="text-break"><%= message %></p>
+            <div class="d-flex gap-3 flex-wrap">
+              <a class="btn-solid theme-primary" href="<%= retryUrl %>">
+                <%= retryLabel %>
+              </a>
+              <a class="btn-outline theme-secondary" href="/login">로그인 화면으로</a>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 </body>

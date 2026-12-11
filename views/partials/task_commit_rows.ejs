@@ -1,7 +1,7 @@
 <% rows.forEach(({ sha, label, used }) => { %>
 <li class="list-group-item d-flex align-items-start gap-3 py-4
     <%= used ? 'bg-subtle-secondary fg-secondary' : '' %>" tabindex="-1">
-  <input class="check border-inverse border-opacity-50 z-2"
+  <input class="check z-2"
     type="checkbox" name="commits"
     id="commit-<%= sha %>" value="<%= sha %>"
     <% if (used) { %>disabled aria-describedby="used-<%= sha %>"<% } %>>

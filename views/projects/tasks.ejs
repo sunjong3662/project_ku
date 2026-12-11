@@ -1,6 +1,6 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
 <nav aria-label="현재 위치">
-  <ol class="breadcrumb ku-breadcrumb">
+  <ol class="breadcrumb mb-5">
     <li class="breadcrumb-item">
       <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
         href="/projects">내 프로젝트들</a>
@@ -16,8 +16,8 @@
     </li>
   </ol>
 </nav>
-<div class="ku-page-heading">
-  <h1 class="mb-0 ku-break">전체 작업</h1>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
+  <h1 class="h3 mb-0 text-break">전체 작업</h1>
   <a class="btn-solid theme-primary" href="/project/<%= project_id %>/task">작업 생성</a>
 </div>
 <%- include('../partials/project_nav', { project, tab: 'tasks' }) %>

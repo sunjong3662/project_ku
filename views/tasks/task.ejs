@@ -1,28 +1,28 @@
 <%- include('../partials/header', { activePage: 'projects' }) %>
 <nav aria-label="현재 위치">
-  <ol class="breadcrumb ku-breadcrumb">
+  <ol class="breadcrumb mb-5">
     <li class="breadcrumb-item">
-      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+      <a class="breadcrumb-link"
         href="/projects">내 프로젝트들</a>
     </li>
     <li class="breadcrumb-divider" aria-hidden="true"></li>
     <li class="breadcrumb-item">
-      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+      <a class="breadcrumb-link"
         href="/project/<%= task.project_id %>">프로젝트 상세</a>
     </li>
     <li class="breadcrumb-divider" aria-hidden="true"></li>
     <li class="breadcrumb-item">
-      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
+      <a class="breadcrumb-link"
         href="/project/<%= task.project_id %>/tasks">전체 작업</a>
     </li>
     <li class="breadcrumb-divider" aria-hidden="true"></li>
     <li class="breadcrumb-item" aria-current="page">
-      <span class="breadcrumb-link active px-3 sm:px-4">작업 상세</span>
+      <span class="breadcrumb-link active">작업 상세</span>
     </li>
   </ol>
 </nav>
-<div class="ku-page-heading">
-  <h1 data-live-task-title class="mb-0 ku-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6">
+  <h1 data-live-task-title class="h3 mb-0 text-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
     <%= task.title %>
   </h1>
   <a class="btn-outline theme-secondary" href="/project/<%= task.project_id %>/">프로젝트</a>

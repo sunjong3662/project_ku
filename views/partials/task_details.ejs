@@ -1,10 +1,10 @@
 <div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="card mb-7">
-      <div class="card-header px-5 md:px-7">기본 정보</div>
-      <div class="card-body p-3 md:p-5">
+      <div class="card-header">기본 정보</div>
+      <div class="card-body">
         <div class="table-responsive">
-          <table class="table mb-0 ku-project-info">
+          <table class="table mb-0">
             <tbody>
               <tr><th scope="row">담당자</th><td><%= assigneeName %></td></tr>
               <tr><th scope="row">주차</th><td><%= task.scrum_week == null ? '주차 미지정' : task.scrum_week + '주차' %></td></tr>
@@ -41,10 +41,10 @@
     </div>
     <% if (task.is_done || task.memo || hasPhoto || task.attachment?.filename) { %>
     <div class="card mb-7">
-      <div class="card-header px-5 md:px-7">작업 기록</div>
-      <div class="card-body p-3 md:p-5">
+      <div class="card-header">작업 기록</div>
+      <div class="card-body">
         <div class="table-responsive">
-          <table class="table mb-0 ku-project-info">
+          <table class="table mb-0">
             <tbody>
               <% if (hasPhoto) { %>
               <tr>
@@ -79,7 +79,9 @@
               <% if (task.memo) { %>
               <tr>
                 <th scope="row">메모</th>
-                <td class="ku-break"><%= task.memo %></td>
+                <td class="text-break">
+                  <%- include('multiline_text', { text: task.memo }) %>
+                </td>
               </tr>
               <% } %>
             </tbody>
@@ -90,10 +92,10 @@
     <% } %>
     <% if (task.commits?.length) { %>
     <div class="card mb-7">
-      <div class="card-header px-5 md:px-7">커밋 정보</div>
-      <div class="card-body p-3 md:p-5">
+      <div class="card-header">커밋 정보</div>
+      <div class="card-body">
         <div class="table-responsive">
-          <table class="table mb-0 ku-project-info">
+          <table class="table mb-0">
             <tbody>
               <% task.commits.forEach(commit => { %>
               <tr>

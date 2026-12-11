@@ -12,17 +12,15 @@
     },
   ];
 %>
-<section class="ku-panel" aria-labelledby="scrumTitle">
-  <div class="d-flex align-items-center justify-content-between gap-5
-      border-bottom border-subtle px-5 py-2 md:px-7 md:py-6">
-    <h2 id="scrumTitle">이번 주 스크럼</h2>
-    <a class="ku-text-link py-4 md:py-0 rounded-2"
+<section class="card" aria-labelledby="scrumTitle">
+  <div class="card-header flex-row flex-wrap align-items-center justify-content-between gap-3">
+    <h2 class="h5 mb-0" id="scrumTitle">이번 주 스크럼</h2>
+    <a class="fs-sm"
       href="/project/<%= project._id %>/tasks">전체 작업 보기</a>
   </div>
   <% for (const group of scrumGroups) { %>
   <section aria-labelledby="<%= group.id %>">
-    <h3 id="<%= group.id %>" class="fs-sm fw-semibold mb-0 px-5 md:px-7
-          py-3 bg-subtle-secondary border-bottom border-subtle">
+    <h3 id="<%= group.id %>" class="h6 mb-0 px-5 py-3 border-bottom">
       <%= group.title %>
       <span class="fg-secondary fw-normal fs-xs ms-3">
         <%= group.tasks.length %>개

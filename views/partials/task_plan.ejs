@@ -1,17 +1,13 @@
 <%
   const limit = 20;
   const describedBy = error ? helpId + ' ' + errorId : helpId;
-  const border = error
-    ? 'is-invalid border-danger'
-    : 'border-inverse border-opacity-50';
-
 %>
 <div data-task-plan data-limit="<%= limit %>">
   <label for="<%= fieldName %>" class="form-label">
     <span data-week-number><%= week %></span>주차 작업 계획 (필수)
   </label>
   <div class="d-flex align-items-start gap-3">
-    <input type="text" class="form-control <%= border %>"
+    <input type="text" class="form-control<%= error ? ' is-invalid' : '' %>"
       id="<%= fieldName %>" name="<%= fieldName %>" data-draft
       maxlength="100" placeholder="작업 제목" value="<%= titles[0] ?? '' %>"
       aria-invalid="<%= !!error %>" aria-describedby="<%= describedBy %>">

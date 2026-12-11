@@ -1,18 +1,28 @@
 <%- include('partials/head') %>
-<body class="ku-auth-page">
-  <main class="form-signin w-100 m-auto ku-auth-content">
-    <a class="ku-brand rounded mb-7" href="/login">
-      <img src="/images/project-ku-icon.png" alt="" width="48" height="48" />
-      <span>Project: KU</span>
-    </a>
-    <h1 class="fs-2xl mb-3">로그인</h1>
-    <p class="fg-secondary mb-7">프로젝트를 만들고 작업 과정과 결과를 기록하세요.</p>
-    <a class="btn-solid theme-primary w-100" href="/auth/discord">
-      Discord로 로그인
-    </a>
-    <p class="fg-secondary fs-sm mt-5 mb-0">
-      처음 로그인하면 계정이 자동으로 등록됩니다.
-    </p>
+<body class="bg-2">
+  <main class="container">
+    <div class="row justify-content-center align-items-center min-dvh-100 py-6">
+      <div class="col-12 sm:col-9 md:col-7 lg:col-5 xl:col-4">
+        <div class="card">
+          <div class="card-body p-6 md:p-7">
+            <a class="d-inline-flex align-items-center gap-3 fg-body
+              fw-bold text-decoration-none mb-5" href="/login">
+              <img class="rounded" src="/images/project-ku-icon.png" alt=""
+                width="40" height="40" />
+              Project: KU
+            </a>
+            <h1 class="h3">로그인</h1>
+            <p class="fg-secondary">프로젝트를 만들고 작업 과정과 결과를 기록하세요.</p>
+            <a class="btn-solid theme-primary w-100" href="/auth/discord">
+              Discord로 로그인
+            </a>
+            <p class="fg-secondary fs-sm mt-4 mb-0">
+              처음 로그인하면 계정이 자동으로 등록됩니다.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 </body>
 </html>

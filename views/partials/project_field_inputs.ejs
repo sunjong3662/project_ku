@@ -1,16 +1,16 @@
 <% const booleanText = field.label.trim() === '공개 여부' ? ['공개', '비공개'] : ['참', '거짓']; %>
 <% const booleanHelp = field.label.trim() === '공개 여부' ? '공개 또는 비공개를 선택해주세요.' : '참 또는 거짓을 선택해주세요.'; %>
-<div class="ku-custom-field-row" data-custom-field-row role="group" aria-labelledby="customFieldHeading<%= index %>">
-  <div class="ku-custom-field-header">
-    <h3 id="customFieldHeading<%= index %>" data-custom-field-heading>항목 <span data-custom-field-number><%= typeof index === 'number' ? index + 1 : '' %></span></h3>
+<div class="card card-body" data-custom-field-row role="group" aria-labelledby="customFieldHeading<%= index %>">
+  <div class="d-flex align-items-center justify-content-between gap-3">
+    <h3 class="h6 mb-0" id="customFieldHeading<%= index %>" data-custom-field-heading>항목 <span data-custom-field-number><%= typeof index === 'number' ? index + 1 : '' %></span></h3>
     <button class="btn-outline theme-secondary btn-sm" type="button" data-remove-custom-field aria-label="항목 <%= typeof index === 'number' ? index + 1 : '' %> 삭제" hidden>삭제</button>
   </div>
-  <div class="ku-custom-field-meta">
-    <div class="form-field">
+  <div class="row g-4">
+    <div class="form-field sm:col-7 min-w-0">
       <label for="customFieldLabel<%= index %>" data-custom-label-label>항목 이름</label>
       <input class="form-control" id="customFieldLabel<%= index %>" name="custom_label" type="text" value="<%= field.label %>" maxlength="<%= fieldLimits.label %>" placeholder="예: 목표 인원" data-custom-label-input aria-invalid="<%= hasFieldError %>" <%= hasFieldError ? 'aria-describedby=customFieldsError' : '' %> />
     </div>
-    <div class="form-field">
+    <div class="form-field sm:col-5 min-w-0">
       <label for="customFieldType<%= index %>" data-custom-type-label>자료형</label>
       <select class="form-control" id="customFieldType<%= index %>" name="custom_type" data-custom-type-input aria-invalid="<%= hasFieldError %>" <%= hasFieldError ? 'aria-describedby=customFieldsError' : '' %>>
         <% if (!Object.hasOwn(fieldTypes, field.type)) { %><option value="<%= field.type %>" selected>자료형 확인: <%= field.type %></option><% } %>
@@ -18,7 +18,7 @@
       </select>
     </div>
   </div>
-  <div class="form-field ku-custom-field-value">
+  <div class="form-field">
     <label for="customFieldValue<%= index %>" data-custom-value-label>값 (선택)</label>
     <div data-custom-value-control>
       <% if (field.type === 'boolean') { %>
@@ -32,6 +32,6 @@
       <input class="form-control" id="customFieldValue<%= index %>" name="custom_value" type="text" value="<%= field.value %>" maxlength="<%= fieldLimits.value %>" <%= field.type === 'number' ? 'inputmode=decimal' : '' %> data-custom-value-input aria-invalid="<%= hasFieldError %>" aria-describedby="customFieldHint<%= index %><%= hasFieldError ? ' customFieldsError' : '' %>" />
       <% } %>
     </div>
-    <p class="ku-field-help" id="customFieldHint<%= index %>" data-custom-value-hint><%= field.type === 'number' ? '0, 음수, 소수를 입력할 수 있습니다.' : field.type === 'boolean' ? booleanHelp : field.type === 'date' ? '날짜를 YYYY-MM-DD 형식으로 입력해주세요.' : fieldLimits.value + '자 이하로 입력해주세요.' %></p>
+    <p class="form-text" id="customFieldHint<%= index %>" data-custom-value-hint><%= field.type === 'number' ? '0, 음수, 소수를 입력할 수 있습니다.' : field.type === 'boolean' ? booleanHelp : field.type === 'date' ? '날짜를 YYYY-MM-DD 형식으로 입력해주세요.' : fieldLimits.value + '자 이하로 입력해주세요.' %></p>
   </div>
 </div>

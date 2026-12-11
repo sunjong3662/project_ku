@@ -2,11 +2,11 @@
 <% const completed = typeof completedCount === 'number' ? completedCount : tasks.filter(task => task.is_done).length; %>
 <% const progress = total ? Math.round(completed / total * 100) : 0; %>
 <% if (total) { %>
-<div class="ku-progress-heading">
+<div class="d-flex justify-content-between align-items-center gap-3 mb-2">
   <span><strong><%= completed %></strong> / <%= total %>개 완료</span>
   <strong><%= progress %>%</strong>
 </div>
-<div class="progress ku-progress" role="progressbar" aria-label="작업 완료율" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
+<div class="progress" role="progressbar" aria-label="작업 완료율" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
   <div class="progress-bar" style="width: <%= progress %>%"></div>
 </div>
 <% } else { %>

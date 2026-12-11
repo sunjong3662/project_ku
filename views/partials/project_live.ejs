@@ -1,14 +1,14 @@
-<div class="ku-live-bar" data-project-live="<%= project._id %>" hidden
+<div class="fs-sm fg-secondary mb-4" data-project-live="<%= project._id %>" hidden
   data-live-week="<%= typeof start !== 'undefined' ? start : '' %>"
   data-live-task="<%= typeof task !== 'undefined' ? task._id : '' %>"
   data-live-scrum="<%= typeof edit !== 'undefined' && edit ? edit._id : '' %>"
   data-live-version="<%= typeof task !== 'undefined' ? (task.__v ?? 0) : typeof edit !== 'undefined' && edit ? (edit.__v ?? 0) : '' %>"
   data-live-editing="<%= typeof liveEditing !== 'undefined' ? liveEditing : typeof edit !== 'undefined' && edit ? 'scrum' : '' %>">
-  <span role="status" data-live-status>실시간 연결 중</span>
+  <span class="me-3" role="status" data-live-status>실시간 연결 중</span>
   <span data-live-summary></span>
 </div>
 <div class="alert theme-warning mb-7" data-live-warning role="status" hidden>
   <p class="mb-3" data-live-warning-text></p>
-  <a class="ku-text-link" data-live-latest target="_blank" rel="noopener">새 탭에서 최신 내용 보기</a>
+  <a data-live-latest target="_blank" rel="noopener">새 탭에서 최신 내용 보기</a>
 </div>
 <script type="module" src="/js/project-live.js"></script>

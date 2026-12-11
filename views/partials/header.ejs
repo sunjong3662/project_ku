@@ -1,38 +1,44 @@
 <%- include('head') %>
 <body>
-  <a class="visually-hidden-focusable ku-skip-link top-0 start-0 m-3 rounded"
+  <a class="visually-hidden-focusable position-fixed top-0 start-0 z-fixed
+    btn-solid theme-primary m-3"
     href="#main-content">본문으로 바로가기</a>
   <%- include('icons') %>
-  <div class="ku-workspace">
-    <aside class="ku-sidebar">
-      <div class="d-contents lg:d-block lg:sticky-top dvh-100
+  <div class="row g-0 min-dvh-100">
+    <aside class="lg:col-3 xl:col-2 bg-2 border-end">
+      <div class="d-contents lg:d-flex flex-column lg:sticky-top dvh-100
         overflow-y-auto">
-        <dialog class="lg:drawer drawer-start ku-navigation" id="workspaceNavigation" aria-labelledby="navigationTitle">
+        <dialog class="lg:drawer drawer-start" id="workspaceNavigation"
+          aria-labelledby="navigationTitle">
           <div class="drawer-header lg:d-none">
             <h2 class="drawer-title fs-lg" id="navigationTitle">프로젝트 메뉴</h2>
             <button class="btn-close" type="button" data-bs-dismiss="drawer" aria-label="메뉴 닫기"></button>
           </div>
-          <div class="drawer-body d-flex flex-column">
-            <a class="ku-brand rounded" href="/projects">
-              <img src="/images/project-ku-icon.png" alt="" width="36" height="36" />
+          <div class="drawer-body d-flex flex-column flex-grow-1 p-5 gap-6">
+            <a class="d-inline-flex align-items-center gap-3 fg-body
+              text-decoration-none fw-bold fs-lg" href="/projects">
+              <img class="rounded" src="/images/project-ku-icon.png" alt=""
+                width="36" height="36" />
               <span>Project: KU</span>
             </a>
             <nav aria-label="주 메뉴">
-              <ul class="nav flex-column ku-navigation-links">
+              <ul class="nav nav-pills nav-pills-vertical gap-2">
                 <li class="nav-item">
                   <a class="nav-link <%= activePage === 'projects' ? 'active' : '' %>" href="/projects" <%- activePage === 'projects' ? 'aria-current="page"' : '' %>>
-                    <svg class="ku-icon" aria-hidden="true"><use href="#ku-grid" /></svg>내 프로젝트들
+                    <svg width="16" height="16" fill="currentColor" aria-hidden="true"><use href="#ku-grid" /></svg>
+                    내 프로젝트들
                   </a>
                 </li>
                 <li class="nav-item">
                   <a class="nav-link <%= activePage === 'create' ? 'active' : '' %>" href="/project" <%- activePage === 'create' ? 'aria-current="page"' : '' %>>
-                    <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>프로젝트 만들기
+                    <svg width="16" height="16" fill="currentColor" aria-hidden="true"><use href="#ku-plus-circle" /></svg>
+                    프로젝트 만들기
                   </a>
                 </li>
               </ul>
             </nav>
-            <div class="ku-sidebar-bottom">
-              <a class="nav-link<%= activePage === 'profile' ? ' fw-semibold' : '' %>"
+            <div class="nav nav-pills nav-pills-vertical mt-auto">
+              <a class="nav-link<%= activePage === 'profile' ? ' active' : '' %>"
                 href="/profile"
                 <%- activePage === 'profile' ? 'aria-current="page"' : '' %>>
                 내 프로필 · GitHub 연동
@@ -42,30 +48,36 @@
         </dialog>
       </div>
     </aside>
-    <div class="ku-main-column">
-      <header class="ku-topbar">
+    <div class="col-12 lg:col-9 xl:col-10 d-flex flex-column min-w-0 min-dvh-100">
+      <header class="d-flex justify-content-between align-items-center gap-4
+        px-4 md:px-6 py-3 border-bottom">
         <div class="d-flex align-items-center gap-5">
           <button class="btn-text theme-secondary btn-icon lg:d-none" type="button" data-bs-toggle="drawer" data-bs-target="#workspaceNavigation" aria-controls="workspaceNavigation" aria-label="메뉴 열기">
-            <svg class="ku-icon" aria-hidden="true"><use href="#ku-list" /></svg>
+            <svg width="20" height="20" fill="currentColor" aria-hidden="true"><use href="#ku-list" /></svg>
           </button>
-          <span class="ku-topbar-title fg-secondary">프로젝트 관리</span>
+          <span class="d-none sm:d-inline fg-secondary fs-sm">프로젝트 관리</span>
         </div>
-        <div class="d-flex align-items-center gap-5 ku-account-actions">
+        <div class="d-flex align-items-center min-w-0">
           <% if (currentUser) { %>
-          <button class="btn-outline theme-primary ku-user-profile"
+          <button class="btn-outline theme-primary d-flex align-items-center
+            gap-2 min-w-0"
             type="button" id="accountMenuButton"
             data-bs-toggle="menu" data-bs-placement="bottom-end"
             data-bs-offset="0,8" aria-expanded="false"
             aria-haspopup="menu" aria-controls="accountMenu"
             aria-label="<%= currentUser.name %>님 메뉴">
-            <% if (currentUser.avatarUrl) { %>
-            <img class="ku-user-avatar" src="<%= currentUser.avatarUrl %>" alt="" width="28" height="28" decoding="async" referrerpolicy="no-referrer" data-profile-avatar />
-            <% } %>
-            <span class="ku-user-avatar ku-avatar-fallback" aria-hidden="true" <%= currentUser.avatarUrl ? 'hidden' : '' %>><%= Array.from(currentUser.name)[0] || '?' %></span>
-            <span class="ku-user-name"><%= currentUser.name %>님</span>
-            <span class="ku-account-caret" aria-hidden="true">▾</span>
+            <span class="avatar avatar-sm avatar-subtle flex-shrink-0" aria-hidden="true">
+              <% if (currentUser.avatarUrl) { %>
+              <img class="avatar-img" src="<%= currentUser.avatarUrl %>" alt=""
+                width="28" height="28" decoding="async" referrerpolicy="no-referrer"
+                data-profile-avatar />
+              <% } %>
+              <span <%= currentUser.avatarUrl ? 'hidden' : '' %>><%= Array.from(currentUser.name)[0] || '?' %></span>
+            </span>
+            <span class="text-truncate"><%= currentUser.name %>님</span>
+            <span aria-hidden="true">▾</span>
           </button>
-          <form action="/logout" method="post" class="menu ku-account-menu p-3"
+          <form action="/logout" method="post" class="menu"
             id="accountMenu" role="menu" aria-labelledby="accountMenuButton">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
             <a class="menu-item" href="/profile" role="menuitem">내 프로필</a>
@@ -77,4 +89,5 @@
           <% } %>
         </div>
       </header>
-      <main class="ku-content" id="main-content">
+      <main class="container-fluid flex-grow-1 min-w-0 p-4 md:p-6 xl:p-7"
+        id="main-content">

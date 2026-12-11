@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
-import Project, { projectRepository } from "../models/project_model.js";
+import Project, { maxProjectWeeks, projectRepository } from "../models/project_model.js";
 import Task, { taskCompletion } from "../models/task_model.js";
+import { currentProjectWeek, weekDeadline } from "../module/project_weeks.js";
 import { otherTaskCommitShas, savedCommitSha, taskCommitStart } from "../module/task_commits.js";
 import { lockProject, projectMemberIds, projectPeople } from "../module/project_access.js";
 import { getBranches, getCommits, GitHubApiError } from "../module/github_module.js";
@@ -92,33 +93,62 @@ export async function getTasks(req: TaskRequest, res: TaskResponse) {
   });
 }
 
+function projectCreatedAt(project: InstanceType<typeof Project>) {
+  if (project.created_at) return project.created_at;
+  return new mongoose.Types.ObjectId(project._id).getTimestamp();
+}
+
 export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
+  const project = res.locals.project;
+  const totalWeeks = project.total_weeks ?? maxProjectWeeks;
+  const currentWeek = currentProjectWeek(projectCreatedAt(project), new Date());
+
   return res.render("tasks/create", {
     title: "작업 생성",
     project_id: req.params.id,
-    people: await projectPeople(res.locals.project, res.locals.currentUser),
+    totalWeeks,
+    selectedWeek: Math.min(currentWeek, totalWeeks),
+    people: await projectPeople(project, res.locals.currentUser),
   });
+
 }
 
 export async function createTask(req: TaskRequest, res: TaskResponse) {
   const title = readTitle(req.body?.title);
-  const deadline = readDeadline(req.body?.deadline);
+  const input = req.body?.scrum_week;
+  const rawWeek = typeof input === "string" || typeof input === "number"
+    ? String(input) : "";
+
+  const week = /^\d+$/.test(rawWeek) ? Number(rawWeek) : 0;
+  const totalWeeks = res.locals.project.total_weeks ?? maxProjectWeeks;
   const assignee = readAssignee(req.body?.assignee_id, res.locals.project);
-  if (!title || !deadline || assignee === false) {
-    return invalidForm(res, "작업명(최대 100자)과 마감 일시를 확인해주세요.");
+
+  if (!title || assignee === false) {
+    return invalidForm(res, "작업명(최대 100자)과 담당자를 확인해주세요.");
+  }
+  if (week < 1 || week > totalWeeks) {
+    return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
   }
 
   const projectId = res.locals.project._id;
   // 프로젝트 삭제와 생성이 경합해도 부모 없는 작업이 남지 않게 합니다.
   const created = await Project.db.transaction(async (session) => {
     const project = await lockProject(projectId, req.session.userId!, session);
-    if (!project || (assignee && !projectMemberIds(project).includes(assignee))) return false;
+    if (
+      !project ||
+      week > (project.total_weeks ?? maxProjectWeeks) ||
+      (assignee && !projectMemberIds(project).includes(assignee))
+    ) {
+      return false;
+    }
+
     await Task.create(
       [
         {
           project_id: projectId,
           title,
-          deadline,
+          scrum_week: week,
+          deadline: weekDeadline(projectCreatedAt(project), week),
           assignee_id: assignee ? new mongoose.Types.ObjectId(assignee) : null,
           created_by: new mongoose.Types.ObjectId(req.session.userId!),
           updated_by: new mongoose.Types.ObjectId(req.session.userId!),
@@ -126,8 +156,10 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
       ],
       { session },
     );
+
     return true;
   });
+
   if (!created) return notFound(res);
   return res.redirect(303, `/project/${projectId}/tasks`);
 }

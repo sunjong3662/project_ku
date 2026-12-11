@@ -407,19 +407,22 @@ describe("Task HTTP routes", () => {
 
   it("creates, renders escaped commits, completes, edits and reopens a task", async () => {
     const cookie = await login(alice);
+    project.created_at = new Date("2026-12-08T16:25:00Z");
+    project.total_weeks = 2;
     const create = await request(`/project/${projectId}/task`, {
       cookie,
       method: "POST",
       form: {
         _csrf: csrf,
         title: " Initial ",
-        deadline: "2026-12-09T09:30",
+        scrum_week: "2",
       },
     });
     assert.equal(create.status, 303);
     const task = tasks.get(taskId);
     assert.equal(task.title, "Initial");
-    assert.equal(task.deadline.toISOString(), "2026-12-09T00:30:00.000Z");
+    assert.equal(task.scrum_week, 2);
+    assert.equal(task.deadline.toISOString(), "2026-12-22T15:00:00.000Z");
     for (const path of [create.headers.get("location"), `/task/${taskId}`]) {
       assert.equal((await request(path, { cookie })).status, 200);
     }
@@ -466,13 +469,25 @@ describe("Task HTTP routes", () => {
     assert.equal((await edit({ version: "2", status: "pending" })).status, 303);
     assert.equal(task.is_done, false);
     assert.equal(task.complete_date, undefined);
+    const last = await request(`/task/${taskId}`, {
+      cookie,
+      method: "DELETE",
+      form: { _csrf: csrf },
+    });
+
+    assert.equal(last.status, 409);
+    const sibling = seed({
+      _id: "507f1f77bcf86cd799439015",
+      scrum_week: 2,
+    });
+
     const deleted = await request(`/task/${taskId}?_method=DELETE`, {
       cookie,
       method: "POST",
       form: { _csrf: csrf },
     });
     assert.equal(deleted.status, 303);
-    assert.equal(tasks.size, 0);
+    assert.deepEqual([...tasks.keys()], [sibling._id]);
   });
 
   it("accepts completion before or exactly at the deadline without a memo", async (t) => {

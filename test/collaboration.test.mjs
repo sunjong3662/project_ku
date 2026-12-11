@@ -34,7 +34,7 @@ async function join(auth = member) {
 async function createTask(auth = member, assignee = memberId) {
   const response = await post(path + "/task", auth, {
     title: "팀 작업",
-    deadline: "2026-12-09T16:30",
+    scrum_week: "1",
     assignee_id: assignee,
   });
   assert.equal(response.status, 303);
@@ -166,7 +166,7 @@ describe("Team collaboration", { concurrency: false }, () => {
       (
         await post(path + "/task", member, {
           title: "Bad",
-          deadline: "2026-12-09T12:00",
+          scrum_week: "1",
           assignee_id: outsiderId,
         })
       ).status,
@@ -174,6 +174,25 @@ describe("Team collaboration", { concurrency: false }, () => {
     );
     assert.equal((await post(path, member, { _method: "DELETE" })).status, 404);
     assert.equal((await fixture.request(path + "/edit", { cookie: member.cookie })).status, 404);
+  });
+
+  it("uses a legacy project's ID to date week 52", async () => {
+    const project = fixture.state.projects.get(projectId);
+    delete project.created_at;
+    assert.equal(project.total_weeks, undefined);
+
+    const fields = {
+      title: "마지막 주차",
+      scrum_week: "53",
+    };
+
+    assert.equal((await post(path + "/task", owner, fields)).status, 400);
+    fields.scrum_week = "52";
+    assert.equal((await post(path + "/task", owner, fields)).status, 303);
+
+    const task = [...fixture.state.tasks.values()].at(-1);
+    assert.equal(task.scrum_week, 52);
+    assert.equal(task.deadline.toISOString(), "2013-10-16T15:00:00.000Z");
   });
 
   it("removes access and assignment together and prevents rejoining with the old link", async () => {

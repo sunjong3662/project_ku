@@ -133,6 +133,68 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     );
   });
 
+  it("limits new tasks to the project's planned weeks", async (t) => {
+    t.mock.timers.enable({
+      apis: ["Date"],
+      now: Date.parse("2026-12-08T16:25:00Z"),
+    });
+
+    const projectId = await createProject();
+    const projectPath = "/project/" + projectId;
+    await join(projectPath);
+    const url = projectPath + "/task";
+    t.mock.timers.setTime(Date.parse("2026-12-15T15:00:00Z"));
+
+    const page = await fixture.request(url, { cookie: member.cookie });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const select = html.match(
+      /<select\b[^>]*name="scrum_week"[^>]*>([\s\S]*?)<\/select>/,
+    );
+
+    assert.ok(select);
+    const options = [...select[1].matchAll(/<option value="(\d+)"([^>]*)>/g)];
+    assert.deepEqual(options.map((option) => option[1]), ["1", "2"]);
+    assert.match(options[1][2], /\bselected\b/);
+    assert.doesNotMatch(html, /name="deadline"/);
+
+    const fields = {
+      title: "추가 주간 작업",
+      deadline: "2099-01-01T02:00",
+      assignee_id: memberId,
+    };
+
+    const before = fixture.state.tasks.size;
+    for (const week of [undefined, "0", "3", "-1", "1.5", "abc", ["1", "2"]]) {
+      const invalid = await fixture.request(url, {
+        method: "POST",
+        cookie: member.cookie,
+        json: {
+          ...fields,
+          _csrf: member.csrf,
+          scrum_week: week,
+        },
+      });
+
+      assert.equal(invalid.status, 400, String(week));
+    }
+    assert.equal(fixture.state.tasks.size, before);
+
+    const added = await post(url, member, {
+      ...fields,
+      scrum_week: "2",
+    });
+
+    assert.equal(added.status, 303);
+    const row = [...fixture.state.tasks.values()].find(
+      (task) => task.title === fields.title,
+    );
+
+    assert.equal(row.scrum_week, 2);
+    assert.equal(String(row.assignee_id), memberId);
+    assert.equal(row.deadline.toISOString(), "2026-12-22T15:00:00.000Z");
+  });
+
   it("protects the last task in every planned week", async () => {
     const projectId = await createProject();
     const projectPath = "/project/" + projectId;

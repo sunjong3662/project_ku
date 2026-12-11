@@ -36,9 +36,19 @@
               maxlength="100" required />
           </div>
           <div class="form-field mb-7">
-            <label for="taskDeadline">마감 기한 (한국 시간)</label>
-            <input class="form-control"
-              id="taskDeadline" name="deadline" type="datetime-local" required>
+            <label for="taskWeek">작업 주차</label>
+            <select class="form-control" id="taskWeek" name="scrum_week"
+              aria-describedby="taskWeekHelp" required>
+              <% for (let week = 1; week <= totalWeeks; week++) { %>
+                <option value="<%= week %>"
+                  <%= week === selectedWeek ? 'selected' : '' %>>
+                  <%= week %>주차
+                </option>
+              <% } %>
+            </select>
+            <p class="form-text mb-0" id="taskWeekHelp">
+              다음 주차가 시작되는 자정(한국 시간)에 마감됩니다.
+            </p>
           </div>
           <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: '' }) %></div>
           <div class="d-flex align-items-center gap-3 flex-wrap">

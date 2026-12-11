@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { emailPattern } from "../module/profile_module.js";
 
 const userSchema = new mongoose.Schema({
   discord_id: {
@@ -16,6 +17,9 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
+    trim: true,
+    maxlength: 254,
+    match: emailPattern,
     default: null,
   },
   display_name: {

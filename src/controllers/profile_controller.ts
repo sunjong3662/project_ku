@@ -22,9 +22,11 @@ function renderProfile(
     notice,
     githubNotice,
     errors,
-    values: values || {
+    values: {
       display_name: user.display_name || "",
       bio: user.bio || "",
+      email: user.email || "",
+      ...values,
     },
     publicPath: `/profile/${user._id}`,
   });
@@ -41,7 +43,7 @@ export function showProfilePage(req: Request, res: Response) {
 
 /**
  * @route POST /profile
- * @description Save the display name and bio.
+ * @description Save the user's public profile details.
  */
 export async function saveProfile(req: Request, res: Response) {
   const { values, errors } = readProfileForm(req.body || {});
@@ -81,7 +83,7 @@ export async function showPublicProfile(req: Request, res: Response) {
     return profileNotFound(res);
 
   const user = await User.findById(id)
-    .select("name discord_id avatar display_name bio")
+    .select("name discord_id avatar display_name bio email")
     .lean();
 
   if (!user) return profileNotFound(res);

@@ -27,6 +27,12 @@
                 <%- include('../partials/multiline_text', { text: profile.bio }) %>
               </p>
             <% } %>
+            <% if (profile.email) { %>
+              <dl class="mb-0">
+                <dt>이메일</dt>
+                <dd class="mb-0 text-break"><%= profile.email %></dd>
+              </dl>
+            <% } %>
           </div>
         </section>
       </div>

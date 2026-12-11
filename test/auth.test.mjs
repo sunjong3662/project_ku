@@ -466,7 +466,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
           $set: {
             name: discordProfile.username,
             avatar: discordProfile.avatar,
-            email: discordProfile.email,
           },
         },
         {
@@ -506,6 +505,40 @@ describe("OAuth authentication", { concurrency: false }, () => {
         );
 
       }
+    },
+  );
+
+  it(
+    "preserves the user's contact email across Discord sign-ins",
+    async () => {
+      const account = new User({
+        discord_id: discordProfile.id,
+        name: discordProfile.username,
+      });
+
+      User.findOneAndUpdate = async (_filter, update) => {
+        account.set(update.$set);
+        return account;
+      };
+
+      assert.equal(account.email, null);
+      assert.equal((await completeLogin(await beginLogin())).status, 302);
+      assert.equal(account.email, null);
+
+      account.email = "contact@example.test";
+      profileResponse = () =>
+        jsonResponse({
+          id: discordProfile.id,
+          username: discordProfile.username,
+        });
+
+      assert.equal((await completeLogin(await beginLogin())).status, 302);
+      assert.equal(account.email, "contact@example.test");
+
+      account.email = null;
+      profileResponse = () => jsonResponse(discordProfile);
+      assert.equal((await completeLogin(await beginLogin())).status, 302);
+      assert.equal(account.email, null);
     },
   );
 

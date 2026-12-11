@@ -85,7 +85,7 @@ describe("Public profiles", { concurrency: false }, () => {
           discord_id: "123456789012345678",
           name: "Discord owner",
           avatar: "a_1269e74af4df7417b13759eae50c83dc",
-          email: "private@example.test",
+          email: "existing@example.test",
         }).toObject(),
       ],
       [
@@ -276,6 +276,7 @@ describe("Public profiles", { concurrency: false }, () => {
       website: "https://example.test/old",
       profile_theme: "violet",
       featured_projects: [other],
+      public_email: "obsolete@example.test",
       profile_public: false,
     });
 
@@ -332,13 +333,55 @@ describe("Public profiles", { concurrency: false }, () => {
 
     for (const hidden of [
       "discord_id",
-      "private@example.test",
       "githubAccessToken",
       "/auth/github/logout",
       "/task/",
     ]) {
       assert.ok(!html.includes(hidden), hidden);
     }
+  });
+
+  it("publishes, preserves and clears the owner's profile email", async () => {
+    const auth = await authenticated();
+    const contact = "contact+ku@example.test";
+    const publicPage = async () => (await request(`/profile/${owner}`)).text();
+
+    const editPage = await request("/profile", { cookie: auth.cookie });
+    const editor = await editPage.text();
+    assert.match(editor, /name="email"/);
+    assert.match(editor, /<label\b[^>]*>\s*이메일 \(선택\)\s*<\/label>/);
+    assert.doesNotMatch(editor, /name="public_email"/);
+    assert.equal(User.schema.path("public_email"), undefined);
+
+    const previous = users.get(owner).email;
+    assert.ok(editor.includes(`value="${previous}"`));
+    assert.ok((await publicPage()).includes(previous));
+
+    const emptyProfile = await request(`/profile/${other}`);
+    assert.equal(emptyProfile.status, 200);
+    assert.doesNotMatch(await emptyProfile.text(), /이메일\s*<\/dt>/);
+
+    const saved = await save(auth, { email: "  " + contact + "  " });
+    assert.equal(saved.status, 303);
+    assert.equal(users.get(owner).email, contact);
+    assert.equal(Object.hasOwn(users.get(owner), "public_email"), false);
+
+    const published = await publicPage();
+    assert.ok(published.includes(contact));
+    assert.ok(!published.includes(previous));
+    assert.match(published, /<dt>\s*이메일\s*<\/dt>/);
+
+    assert.equal((await save(auth, { bio: "New introduction" })).status, 303);
+    assert.ok((await publicPage()).includes(contact));
+
+    const edit = await request("/profile", { cookie: auth.cookie });
+    assert.ok((await edit.text()).includes(`value="${contact}"`));
+
+    assert.equal((await save(auth, { email: "  " })).status, 303);
+    const cleared = await publicPage();
+    assert.ok(!cleared.includes(contact));
+    assert.doesNotMatch(cleared, /이메일\s*<\/dt>/);
+    assert.equal(users.get(owner).email, null);
   });
 
   it(
@@ -388,11 +431,21 @@ describe("Public profiles", { concurrency: false }, () => {
 
   it("rejects invalid profile input without writing", async () => {
     const auth = await authenticated();
+    const longDomain = [
+      "a".repeat(63),
+      "b".repeat(63),
+      "c".repeat(57),
+      "test",
+    ];
+
     for (const fields of [
       { bio: "x".repeat(161) },
       { display_name: "x".repeat(33) },
       { bio: ["not a string"] },
       { display_name: { name: "nested" } },
+      { email: "not-an-email" },
+      { email: ["email@example.test"] },
+      { email: `${"x".repeat(64)}@${longDomain.join(".")}` },
     ]) {
       const response = await save(auth, fields);
 

@@ -1,25 +1,38 @@
 import { getDiscordAvatarUrl } from "./discord_module.js";
 
+const emailAtom = "[a-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const domainLabel = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+export const emailPattern = new RegExp(
+  `^${emailAtom}(?:\\.${emailAtom})*@${domainLabel}(?:\\.${domainLabel})*$`,
+  "i",
+);
+
+type ProfileFields = {
+  display_name?: string;
+  bio?: string;
+  email?: string | null;
+};
+
 export function readProfileForm(body: Record<string, unknown>) {
-  const text = (name: string) =>
-    typeof body[name] === "string" ? body[name].trim() : "";
-
-  const values = {
-    display_name: text("display_name"),
-    bio: text("bio"),
-  };
-
+  const values: ProfileFields = {};
   const errors: Record<string, string> = {};
 
   for (const [name, limit] of [
     ["display_name", 32],
     ["bio", 160],
+    ["email", 254],
   ] as const) {
-    if (
-      (body[name] !== undefined && typeof body[name] !== "string") ||
-      values[name].length > limit
-    ) {
+    const value = body[name];
+    if (value === undefined) continue;
+
+    const text = typeof value === "string" ? value.trim() : "";
+    if (name === "email") values.email = text || null;
+    else values[name] = text;
+
+    if (typeof value !== "string" || text.length > limit) {
       errors[name] = `${limit}자 이하의 글로 입력해주세요.`;
+    } else if (name === "email" && text && !emailPattern.test(text)) {
+      errors[name] = "올바른 이메일 주소를 입력해주세요.";
     }
   }
 
@@ -30,20 +43,18 @@ export function readProfileForm(body: Record<string, unknown>) {
 
 }
 
-type ProfileSource = {
+type ProfileSource = ProfileFields & {
   name: string;
   discord_id?: unknown;
   avatar?: unknown;
-  display_name?: string;
-  bio?: string;
 };
 
-// 공개 화면에는 이 항목만 넘깁니다. 이메일이나 연동 정보는 포함하지 않습니다.
 export function publicProfile(user: ProfileSource) {
   return {
     name: user.display_name || user.name,
     avatarUrl: getDiscordAvatarUrl(user.discord_id, user.avatar),
     bio: user.bio || "",
+    email: user.email || "",
   };
 
 }

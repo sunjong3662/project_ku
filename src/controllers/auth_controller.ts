@@ -7,7 +7,6 @@ type DiscordUser = {
   username: string;
   global_name?: string | null;
   avatar?: string | null;
-  email?: string | null;
 };
 
 const sendAuthError = (
@@ -221,7 +220,6 @@ export const discordCallback = async (req: Request, res: Response) => {
       global_name:
         typeof profile.global_name === "string" ? profile.global_name : null,
       avatar: typeof profile.avatar === "string" ? profile.avatar : null,
-      email: typeof profile.email === "string" ? profile.email : null,
     };
 
   } catch {
@@ -238,7 +236,6 @@ export const discordCallback = async (req: Request, res: Response) => {
         $set: {
           name: discordUser.global_name || discordUser.username,
           avatar: discordUser.avatar || null,
-          email: discordUser.email || null,
         },
       },
       {

@@ -2,6 +2,8 @@
   const displayNameHelp = errors.display_name
     ? 'displayNameHelp displayNameError' : 'displayNameHelp';
 
+  const emailHelp = errors.email ? 'emailHelp emailError' : 'emailHelp';
+
 %>
 <%- include('partials/header', { activePage: 'profile' }) %>
 <h1 class="h3 mb-6">내 프로필</h1>
@@ -55,6 +57,21 @@
           <% if (errors.bio) { %>
             <p class="form-text fg-danger mb-0" id="profileBioError">
               <%= errors.bio %>
+            </p>
+          <% } %>
+        </div>
+        <div class="form-field">
+          <label for="email">이메일 (선택)</label>
+          <input class="form-control" type="email" id="email"
+            name="email" maxlength="254" value="<%= values.email %>"
+            aria-describedby="<%= emailHelp %>"
+            <%= errors.email ? 'aria-invalid=true' : '' %>>
+          <p class="form-text mb-0" id="emailHelp">
+            입력한 주소는 프로필에 표시됩니다. 비워 두면 숨겨집니다.
+          </p>
+          <% if (errors.email) { %>
+            <p class="form-text fg-danger mb-0" id="emailError">
+              <%= errors.email %>
             </p>
           <% } %>
         </div>

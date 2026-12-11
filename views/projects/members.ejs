@@ -47,63 +47,79 @@
       <%
         const canRemove = isOwner && !person.owner;
         const memberPath = '/project/' + project._id + '/members/' + person.id;
+        const dialogId = 'remove-member-' + person.id;
       %>
       <li class="list-group-item">
-        <% if (canRemove) { %>
-        <details>
-          <summary class="d-flex flex-wrap align-items-center gap-4 py-2">
-        <% } else { %>
-        <div class="d-flex flex-wrap align-items-center gap-4 py-2">
-        <% } %>
-        <span class="avatar avatar-subtle flex-shrink-0" aria-hidden="true">
-          <% if (person.avatarUrl) { %>
-            <img class="avatar-img" src="<%= person.avatarUrl %>" alt=""
-              width="40" height="40" referrerpolicy="no-referrer"
-              data-profile-avatar>
-          <% } %>
-        <span <%= person.avatarUrl ? 'hidden' : '' %>>
-          <%= Array.from(person.name)[0] || '?' %>
-        </span>
-        </span>
-        <div class="flex-grow-1 min-w-0">
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <a class="fw-bold text-break text-decoration-none"
-              href="/profile/<%= person.id %>"><%= person.name %></a>
-            <% if (person.id === String(currentUser._id)) { %>
-              <span class="badge badge-subtle theme-secondary">나</span>
+        <div class="d-flex flex-wrap align-items-start gap-4 py-2">
+          <span class="avatar avatar-subtle flex-shrink-0" aria-hidden="true">
+            <% if (person.avatarUrl) { %>
+              <img class="avatar-img" src="<%= person.avatarUrl %>" alt=""
+                width="40" height="40" referrerpolicy="no-referrer"
+                data-profile-avatar>
             <% } %>
-          </div>
-          <span class="fg-secondary fs-sm">
-            <%= person.owner ? '소유자' : '참여자' %>
+            <span <%= person.avatarUrl ? 'hidden' : '' %>>
+              <%= Array.from(person.name)[0] || '?' %>
+            </span>
           </span>
-        </div>
-        <% if (canRemove) { %>
-            <span class="btn-outline theme-secondary btn-sm">내보내기</span>
-          </summary>
-          <form class="mt-4 border-top pt-4" method="post"
-            action="<%= memberPath %>/remove">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <p><strong><%= person.name %></strong>님을 프로젝트에서 내보낼까요?</p>
-            <p class="fg-secondary">참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다.</p>
-            <div class="d-flex flex-wrap justify-content-end gap-3">
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <a class="fw-bold text-break text-decoration-none"
+                href="/profile/<%= person.id %>">
+                <%= person.name %>
+              </a>
+              <% if (person.id === String(currentUser._id)) { %>
+                <span class="badge badge-subtle theme-secondary">나</span>
+              <% } %>
+            </div>
+            <span class="fg-secondary fs-sm">
+              <%= person.owner ? '소유자' : '참여자' %>
+            </span>
+          </div>
+          <% if (canRemove) { %>
+          <button class="btn-outline theme-secondary btn-sm" type="button"
+            data-bs-toggle="dialog" data-bs-target="#<%= dialogId %>"
+            commandfor="<%= dialogId %>" command="show-modal"
+            aria-haspopup="dialog" aria-label="<%= person.name %> 내보내기">
+            내보내기
+          </button>
+          <dialog class="dialog dialog-slide-down" id="<%= dialogId %>"
+            aria-labelledby="<%= dialogId %>-title"
+            aria-describedby="<%= dialogId %>-description">
+            <div class="dialog-header">
+              <h2 class="dialog-title" id="<%= dialogId %>-title">
+                구성원 내보내기
+              </h2>
+              <button class="btn-close" type="button" aria-label="닫기"
+                data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+                command="request-close"></button>
+            </div>
+            <div class="dialog-body" id="<%= dialogId %>-description">
+              <p><strong class="text-break"><%= person.name %></strong>님을
+                프로젝트에서 내보낼까요?</p>
+              <p class="fg-secondary mb-0">
+                참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다.
+              </p>
+            </div>
+            <form class="dialog-footer" method="post"
+              action="<%= memberPath %>?_method=DELETE">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <button class="btn-outline theme-secondary" type="button"
-                data-close-confirmation>취소</button>
+                data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+                command="request-close" autofocus>취소</button>
               <button class="btn-solid theme-danger" type="submit">
                 내보내기 확인
               </button>
-            </div>
-          </form>
-        </details>
-        <% } else { %>
+            </form>
+          </dialog>
+          <% } %>
         </div>
-        <% } %>
       </li>
       <% } %>
     </ul>
   </section>
 
   <% if (isOwner) { %>
-  <dialog class="dialog dialog-instant dialog-scrollable" id="teamInviteDialog"
+  <dialog class="dialog dialog-slide-down dialog-scrollable" id="teamInviteDialog"
     aria-labelledby="teamInviteTitle" aria-describedby="teamInviteDescription">
     <div class="dialog-header">
       <h2 class="dialog-title" id="teamInviteTitle">팀원 초대</h2>

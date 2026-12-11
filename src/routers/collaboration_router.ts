@@ -34,8 +34,8 @@ collaborationRouter
   .post(requireProjectMember, requireProjectOwner, createInvite)
   .delete(requireProjectMember, requireProjectOwner, revokeInvite);
 
-collaborationRouter.post(
-  "/project/:id/members/:userId/remove",
+collaborationRouter.delete(
+  "/project/:id/members/:uid",
   requireProjectMember,
   requireProjectOwner,
   removeMember,

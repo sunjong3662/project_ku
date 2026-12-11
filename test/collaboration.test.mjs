@@ -411,12 +411,41 @@ describe("Team collaboration", { concurrency: false }, () => {
     async () => {
       const oldLink = await join();
       const task = await createTask();
+      const members = path + "/members";
+      const memberPath = `${members}/${memberId}`;
+      const removalForm = memberPath + "?_method=DELETE";
+      const ownerForm = `${members}/${ownerId}?_method=DELETE`;
+      const writesBefore = fixture.state.writes.length;
 
-      assert.equal(
-        (await post(path + `/members/${memberId}/remove`, owner)).status,
-        303,
-      );
+      for (const [id, actor, token, status] of [
+        [memberId, owner, "", 403],
+        [memberId, member, member.csrf, 403],
+        [memberId, outsider, outsider.csrf, 404],
+        [ownerId, owner, owner.csrf, 403],
+      ]) {
+        const denied = await fixture.request(`${members}/${id}`, {
+          cookie: actor.cookie,
+          method: "DELETE",
+          form: { _csrf: token },
+        });
 
+        assert.equal(denied.status, status);
+      }
+
+      assert.equal((await post(memberPath + "/remove", owner)).status, 404);
+      assert.equal(fixture.state.writes.length, writesBefore);
+      for (const actor of [owner, member]) {
+        const page = await fixture.request(members, { cookie: actor.cookie });
+        const html = await page.text();
+
+        assert.equal(html.includes(`action="${removalForm}"`), actor === owner);
+        assert.ok(!html.includes(`action="${ownerForm}"`));
+      }
+
+      const removed = await post(removalForm, owner);
+
+      assert.equal(removed.status, 303);
+      assert.equal(removed.headers.get("location"), members + "?removed=1");
       assert.equal(task.assignee_id, null);
       assert.equal(
         (await fixture.request(path, { cookie: member.cookie })).status,

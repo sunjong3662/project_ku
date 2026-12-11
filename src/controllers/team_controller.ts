@@ -212,7 +212,7 @@ export async function acceptInvite(req: Request, res: Response) {
 
 async function removePerson(req: Request, res: Response, self: boolean) {
   const project = res.locals.project;
-  const target = self ? req.session.userId! : req.params.userId;
+  const target = self ? req.session.userId! : req.params.uid;
 
   if (
     typeof target !== "string" ||
@@ -271,7 +271,7 @@ async function removePerson(req: Request, res: Response, self: boolean) {
 }
 
 /**
- * @route POST /project/:id/members/:userId/remove
+ * @route DELETE /project/:id/members/:uid
  * @description Remove a project member.
  */
 export const removeMember = (req: Request, res: Response) =>

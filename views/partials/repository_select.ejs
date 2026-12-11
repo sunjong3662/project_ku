@@ -8,7 +8,7 @@
   ].filter(Boolean).join(' ');
 
 %>
-<div class="mb-5">
+<div class="mb-5 md:mb-7">
   <label id="repositoryLabel" for="git_repo" class="form-label">
     GitHub 저장소
   </label>
@@ -29,25 +29,14 @@
       <% }) %>
     </select>
     <template id="repositoryCombobox">
-      <button type="button" id="git_repo" role="combobox"
-        class="form-control combobox-toggle <%= fieldClass(repoError) %>"
-        data-bs-toggle="combobox" data-bs-name="git_repo" data-bs-search="true"
-        aria-expanded="false" aria-labelledby="repositoryLabel repositoryValue"
-        aria-invalid="<%= !!repoError %>"
-        <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %>>
-        <span class="combobox-value" id="repositoryValue"></span>
-        <span class="combobox-caret" aria-hidden="true">▾</span>
-      </button>
-      <div class="menu w-100 p-3" aria-labelledby="repositoryLabel">
-        <div class="combobox-search top-0 p-3 mb-3">
-          <input class="form-control combobox-search-input"
-            type="search"
-            aria-label="저장소 검색" placeholder="저장소 검색" autocomplete="off">
-        </div>
-        <div class="combobox-no-results d-none" role="status">
-          일치하는 저장소가 없습니다.
-        </div>
+      <div class="combobox" data-bs-toggle="combobox" data-bs-name="git_repo">
+        <input id="git_repo" type="text"
+          class="form-control combobox-input <%= fieldClass(repoError) %>"
+          placeholder="저장소 검색 또는 선택" autocomplete="off"
+          aria-invalid="<%= !!repoError %>"
+          <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %>>
       </div>
+      <div class="menu w-100" aria-labelledby="repositoryLabel"></div>
     </template>
   </div>
   <% if (repoNotice) { %>

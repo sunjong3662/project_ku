@@ -5,7 +5,6 @@
     title: 'projectTitle',
     description: 'projectDescription',
     git_repo: 'git_repo',
-    git_repo_url: 'projectRepository',
     custom_fields: 'projectCustomFields',
     totalWeeks: 'totalWeeks',
   };
@@ -87,19 +86,6 @@
             </div>
           </div>
           <%- include('../partials/repository_select', { fieldClass }) %>
-          <div class="form-floating mb-3">
-            <label for="projectRepository">저장소 주소 직접 입력 (선택)</label>
-            <input class="form-control <%= fieldClass(errors.git_repo_url) %>"
-              id="projectRepository" name="git_repo_url" type="url"
-              placeholder="https://github.com/owner/repo"
-              value="<%= values.git_repo_url %>" maxlength="300"
-              aria-invalid="<%= !!errors.git_repo_url %>"
-              aria-describedby="repositoryHelp<%= errors.git_repo_url ? ' repositoryError' : '' %>" />
-          </div>
-          <% if (errors.git_repo_url) { %>
-          <p class="invalid-feedback d-block mb-1" id="repositoryError"><%= errors.git_repo_url %></p>
-          <% } %>
-          <p class="form-text mb-5 md:mb-7" id="repositoryHelp">주소를 직접 입력하면 선택한 저장소 대신 그 주소를 사용합니다.</p>
           <fieldset class="min-w-0 mb-7" id="projectCustomFields" tabindex="-1" data-project-fields data-limit="<%= fieldLimits.count %>" aria-describedby="customFieldsHelp<%= errors.custom_fields ? ' customFieldsError' : '' %>">
             <legend class="h5">추가 항목 (선택)</legend>
             <p class="form-text" id="customFieldsHelp">프로젝트에 필요한 정보를 이름·자료형·값으로 추가하세요. 최대 <%= fieldLimits.count %>개이며, 값은 나중에 입력해도 됩니다.</p>

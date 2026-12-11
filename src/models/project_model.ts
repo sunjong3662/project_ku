@@ -25,7 +25,7 @@ type ProjectData = {
 };
 
 // 이전 버전의 HTTPS 주소도 새 폼의 owner/repo 값으로 읽는다.
-export function repositoryFromUrl(value: string) {
+function repositoryFromUrl(value: string) {
   const path = /^https:\/\/github\.com\/([^/?#]+\/[^/?#]+)\/?$/i.exec(value)?.[1];
   const name = path?.replace(/\.git$/i, "");
   return isGitHubRepository(name) ? name : "";

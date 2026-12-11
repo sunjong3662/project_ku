@@ -6,7 +6,7 @@ import session from "express-session";
 import mongoose from "mongoose";
 import { parseProjectCreationForm } from "../dist/middlewares/project_form_parser.js";
 import { projectRouter } from "../dist/routers/project_router.js";
-import Project from "../dist/models/project_model.js";
+import Project, { projectRepository } from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
 import Scrum from "../dist/models/scrum_model.js";
@@ -92,7 +92,7 @@ function seed(owner = userA, title = "Owner project", createdAt = new Date()) {
     owner_id: new mongoose.Types.ObjectId(owner),
     title,
     description: "Project description",
-    git_repo_url: "https://github.com/example/project",
+    git_repo: "example/project",
     created_at: createdAt,
     updated_at: createdAt,
   };
@@ -156,7 +156,6 @@ async function create(auth, values = {}) {
       _csrf: auth.csrf,
       title: "New project",
       description: "",
-      git_repo_url: "",
       totalWeeks: "1",
       weekPlan1: defaultPlan,
       ...values,
@@ -221,6 +220,7 @@ describe("Project CRUD", { concurrency: false }, () => {
       const record = matching(filter)[0];
       if (!record) return null;
       Object.assign(record, update.$set, { updated_at: new Date() });
+      for (const key of Object.keys(update.$unset ?? {})) delete record[key];
       return record;
     };
     Project.findOneAndDelete = async (filter) => {
@@ -706,7 +706,7 @@ describe("Project CRUD", { concurrency: false }, () => {
         _csrf: auth.csrf,
         title: "Updated project",
         description: "Updated description",
-        git_repo_url: "https://github.com/example/repo.git",
+        git_repo: "example/repo",
       },
     });
     assert.equal(updated.status, 303);
@@ -822,7 +822,7 @@ describe("Project CRUD", { concurrency: false }, () => {
         _csrf: auth.csrf,
         title: "",
         description: "내용은 그대로 남기기",
-        git_repo_url: "https://example.test/repo",
+        git_repo: "invalid/repo/path",
       },
     });
     const html = await response.text();
@@ -831,10 +831,11 @@ describe("Project CRUD", { concurrency: false }, () => {
       html,
       /id="projectTitle"[^>]*aria-invalid="true"[^>]*aria-describedby="titleHelp titleError"/,
     );
-    assert.match(html, /id="projectRepository"[^>]*aria-invalid="true"/);
-    assert.ok(html.includes('href="#projectTitle"') && html.includes('href="#projectRepository"'));
+    assert.match(html, /<select id="git_repo"[^>]*aria-invalid="true"/);
+    assert.ok(html.includes('href="#projectTitle"'));
+    assert.ok(html.includes('href="#git_repo"'));
     assert.ok(html.includes("내용은 그대로 남기기"));
-    assert.ok(html.includes('value="https://example.test/repo"'));
+    assert.ok(html.includes('value="invalid/repo/path" selected'));
     assert.equal(records.get(String(record._id)).title, "Keep this title");
     assert.ok(!calls.some((call) => call.method === "findOneAndUpdate"));
   });
@@ -929,7 +930,7 @@ describe("Project CRUD", { concurrency: false }, () => {
       { title: "x".repeat(101) },
       { title: "Valid", description: "x".repeat(2001) },
       { title: "Valid", description: [] },
-      { title: "Valid", git_repo_url: [] },
+      { title: "Valid", git_repo: [] },
     ]) {
       const response = await request("/project", {
         cookie: auth.cookie,
@@ -985,8 +986,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(record.injected, undefined);
   });
 
-  it("accepts GitHub repository links and rejects alternate hosts, credentials and URL extras", async () => {
-    const auth = await authenticated();
+  it("reads valid repository URLs from legacy projects", () => {
     for (const url of [
       "http://github.com/owner/repo",
       "https://github.com.evil.test/owner/repo",
@@ -998,30 +998,15 @@ describe("Project CRUD", { concurrency: false }, () => {
       "javascript:alert(1)",
       "x".repeat(301),
     ]) {
-      const response = await request("/project", {
-        cookie: auth.cookie,
-        method: "POST",
-        form: {
-          _csrf: auth.csrf,
-          title: "URL validation",
-          git_repo_url: url,
-          totalWeeks: "1",
-          weekPlan1: defaultPlan,
-        },
-      });
-
-      assert.equal(response.status, 400, url);
+      assert.equal(projectRepository({ git_repo_url: url }), "", url);
     }
-    assert.equal(records.size, 0);
     for (const url of [
-      "",
       "https://github.com/owner/repo",
       "https://github.com/owner/repo.git",
       "https://github.com/owner/repo/",
     ]) {
-      await create(auth, { git_repo_url: url });
+      assert.equal(projectRepository({ git_repo_url: url }), "owner/repo");
     }
-    assert.equal(records.size, 4);
   });
 
   it("rolls back a project deletion when removing its tasks fails", async () => {
@@ -1050,13 +1035,30 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.deepEqual(await result.json(), []);
   });
 
-  it("validates the current repo field and preserves legacy selections in edit forms", async () => {
+  it("keeps a legacy link selected and migrates it when saving the form", async () => {
     const auth = await authenticated();
     const project = seed();
+    delete project.git_repo;
+    project.git_repo_url = "https://github.com/example/project.git";
     const html = await (
       await request(`/project/${project._id}/edit`, { cookie: auth.cookie })
     ).text();
     assert.ok(html.includes('value="example/project" selected'));
+    assert.doesNotMatch(html, /name="git_repo_url"/);
+
+    const response = await request(`/project/${project._id}`, {
+      cookie: auth.cookie,
+      method: "PUT",
+      form: { _csrf: auth.csrf, title: "Renamed project" },
+    });
+
+    assert.equal(response.status, 303);
+    assert.equal(project.git_repo, "example/project");
+    assert.equal(project.git_repo_url, undefined);
+  });
+
+  it("validates repository selections", async () => {
+    const auth = await authenticated();
     for (const repo of [
       "owner/..",
       "owner/repo/extra",
@@ -1081,29 +1083,34 @@ describe("Project CRUD", { concurrency: false }, () => {
     assert.equal(records.get(id).git_repo, "octocat/hello-world");
   });
 
-  it("uses the selected repository or a manual URL and can clear the link", async () => {
+  it("uses only the selected repository for linking and unlinking", async () => {
     const auth = await authenticated();
     const response = await request("/project", { cookie: auth.cookie });
     const html = await response.text();
     assert.match(html, /<select[^>]*name="git_repo"/);
-    assert.match(html, /<input[^>]*name="git_repo_url"/);
+    assert.doesNotMatch(html, /name="git_repo_url"/);
+
+    const oldUrl = "https://github.com/team/manual.git";
+    const unlinked = await create(auth, { git_repo_url: oldUrl });
+    assert.equal(records.get(unlinked.id).git_repo, "");
+    assert.equal(records.get(unlinked.id).git_repo_url, undefined);
 
     const { id } = await create(auth, {
       git_repo: "team/selected",
-      git_repo_url: "https://github.com/team/manual.git",
+      git_repo_url: oldUrl,
     });
-    assert.equal(records.get(id).git_repo, "team/manual");
+    assert.equal(records.get(id).git_repo, "team/selected");
     const update = (values) =>
       request(`/project/${id}`, {
         cookie: auth.cookie,
         method: "PUT",
         form: { _csrf: auth.csrf, title: "Updated", ...values },
       });
-    assert.equal((await update({})).status, 303);
-    assert.equal(records.get(id).git_repo, "team/manual");
-    assert.equal((await update({ git_repo: "team/listed", git_repo_url: "" })).status, 303);
+    assert.equal((await update({ git_repo_url: oldUrl })).status, 303);
+    assert.equal(records.get(id).git_repo, "team/selected");
+    assert.equal((await update({ git_repo: "team/listed" })).status, 303);
     assert.equal(records.get(id).git_repo, "team/listed");
-    assert.equal((await update({ git_repo_url: "" })).status, 303);
+    assert.equal((await update({ git_repo: "" })).status, 303);
     assert.equal(records.get(id).git_repo, "");
   });
 

@@ -1,10 +1,6 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
-import Project, {
-  maxProjectWeeks,
-  projectRepository,
-  repositoryFromUrl,
-} from "../models/project_model.js";
+import Project, { maxProjectWeeks, projectRepository } from "../models/project_model.js";
 import Task, { taskCompletion } from "../models/task_model.js";
 import {
   createWeeklyTasks,
@@ -35,13 +31,11 @@ function readProjectForm(
   currentFields: readonly ProjectField[] = [],
 ) {
   const input = body.git_repo;
-  const url = body.git_repo_url;
   const custom = readProjectFields(body, currentFields);
   const values = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     description: typeof body.description === "string" ? body.description.trim() : "",
     git_repo: typeof input === "string" ? input.trim() : currentRepo,
-    git_repo_url: typeof url === "string" ? url.trim() : "",
     custom_fields: custom.values,
   };
   const errors: Record<string, string> = {};
@@ -62,29 +56,13 @@ function readProjectForm(
     errors.git_repo = "GitHub 저장소는 사용자/저장소 형식으로 선택해주세요.";
   }
 
-  const manualRepo = repositoryFromUrl(values.git_repo_url);
-  if (
-    (url !== undefined && typeof url !== "string") ||
-    values.git_repo_url.length > 300 ||
-    (values.git_repo_url && !manualRepo)
-  ) {
-    errors.git_repo_url =
-      "GitHub 저장소 주소는 https://github.com/사용자/저장소 형식으로 입력해주세요.";
-  }
-  // URL 필드만 보내는 기존 폼은 빈 값으로도 연결을 해제할 수 있다.
-  const hasManualUrl = values.git_repo_url !== "";
-  const isUrlOnlyRequest = url !== undefined && input === undefined;
-  let repo = values.git_repo;
-  if (hasManualUrl || isUrlOnlyRequest) {
-    repo = manualRepo;
-  }
   return {
     values,
     errors,
     fields: {
       title: values.title,
       description: values.description,
-      git_repo: repo,
+      git_repo: values.git_repo,
       custom_fields: custom.fields,
     },
   };
@@ -230,7 +208,6 @@ export function newProject(req: Request, res: Response) {
     title: "",
     description: "",
     git_repo: "",
-    git_repo_url: "",
     custom_fields: [],
     totalWeeks: "1",
     weekPlans: [[]],
@@ -381,7 +358,6 @@ export async function editProject(req: Request, res: Response) {
   return renderForm(req, res, project, {
     ...project,
     git_repo: projectRepository(project),
-    git_repo_url: "",
     custom_fields: projectFieldInputs(project.custom_fields || []),
   });
 }

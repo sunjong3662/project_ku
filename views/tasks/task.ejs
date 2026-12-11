@@ -22,7 +22,7 @@
   </ol>
 </nav>
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6">
-  <h1 data-live-task-title class="h3 mb-0 text-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
+  <h1 class="h3 mb-0 text-break <%= (task.is_done) ? 'text-decoration-line-through' : '' %>">
     <%= task.title %>
   </h1>
   <a class="btn-outline theme-secondary" href="/project/<%= task.project_id %>/">프로젝트</a>
@@ -32,9 +32,8 @@
   <%= notice %>
 </div>
 <% } %>
-<%- include('../partials/project_live', { project }) %>
-<div data-live-region="taskDetails"><%- include('../partials/task_details', { task, assigneeName }) %></div>
-<div class="row" data-live-task-actions>
+<%- include('../partials/task_details', { task, assigneeName }) %>
+<div class="row">
   <div class="xl:col-8 lg:col-10">
     <div class="d-flex gap-3 flex-wrap mb-7">
       <a class="btn-solid theme-primary"

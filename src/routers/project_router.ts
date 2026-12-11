@@ -11,10 +11,8 @@ import {
   getProjectCommits,
 } from "../controllers/project_controller.js";
 import { collaborationRouter } from "./collaboration_router.js";
-import { liveRouter } from "./live_router.js";
 
 export const projectRouter = Router();
-projectRouter.use(liveRouter);
 
 projectRouter.use(
   ["/projects", "/project"],

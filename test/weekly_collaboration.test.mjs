@@ -125,38 +125,11 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       assert.ok(html.includes("공동 화면 작성") && html.includes("다음 주 배포 준비"));
       assert.ok(html.includes("테스트 참여자") && html.includes("예산"));
       assert.match(html, /role="progressbar"[^>]+aria-valuenow="33"/);
-      const live = await (
-        await fixture.request(projectPath + `/live?week=2026-12-09&task=${task._id}`, {
-          cookie: auth.cookie,
-        })
-      ).json();
-      assert.equal(live.total, 3);
-      assert.equal(live.completed, 1);
-      assert.equal(live.percent, 33);
-      assert.equal(live.scrumCount, 1);
-      assert.ok(live.scrumList.includes("첫 주 화면을 완료했습니다."));
-      assert.ok(
-        live.taskList.includes("공동 화면 작성") && live.taskList.includes("다음 주 배포 준비"),
-      );
-      assert.ok(
-        live.weeklyTasks.includes("이번 주 작업") && live.weeklyTasks.includes("다음 주 작업"),
-      );
-      assert.ok(
-        live.weeklyTasks.includes("공동 화면 작성") &&
-          live.weeklyTasks.includes("다음 주 배포 준비"),
-      );
-      assert.ok(live.taskGroups.includes("1주차") && live.taskGroups.includes("2주차"));
-      assert.ok(live.projectFields.includes("예산") && live.projectFields.includes("0"));
-      assert.ok(live.taskDetails.includes("completion-proof.txt"));
       assert.equal(
         (await fixture.request(taskPath + "/attachment", { cookie: auth.cookie })).status,
         200,
       );
     }
-    assert.equal(
-      (await fixture.request(projectPath + "/live", { cookie: outsider.cookie })).status,
-      404,
-    );
     assert.equal(
       (await fixture.request(taskPath + "/attachment", { cookie: outsider.cookie })).status,
       404,

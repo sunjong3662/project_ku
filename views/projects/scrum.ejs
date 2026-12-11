@@ -7,7 +7,7 @@
   <div class="d-flex align-items-center gap-3 fs-sm"><a class="btn-outline theme-secondary btn-sm" href="?week=<%= previous %>" aria-label="이전 주">←</a><span><%= start %> ~ <%= end %></span><a class="btn-outline theme-secondary btn-sm" href="?week=<%= nextWeek %>" aria-label="다음 주">→</a></div>
 </div>
 <div class="row g-5 align-items-start">
-  <div class="lg:col-7 min-w-0" data-live-region="scrumList"><%- include('../partials/scrum_records', { rows, project }) %></div>
+  <div class="lg:col-7 min-w-0"><%- include('../partials/scrum_records', { rows, project }) %></div>
   <section class="card lg:col-5 min-w-0 order-first lg:order-last" aria-labelledby="scrumEditorTitle">
     <div class="card-header"><h2 class="h5 mb-0" id="scrumEditorTitle"><%= edit ? '내 스크럼 수정' : '스크럼 남기기' %></h2></div>
     <form method="post" action="/project/<%= project._id %>/scrum<%= edit ? '/' + edit._id : '' %>" class="card-body gap-4">

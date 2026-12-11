@@ -29,7 +29,6 @@ const requestJson = (url, values, auth = owner, method = "PUT") =>
     },
   });
 const update = (fields, auth = owner) => requestJson(projectPath, { custom_fields: fields }, auth);
-const live = (auth = owner) => fixture.request(projectPath + "/live", { cookie: auth.cookie });
 
 function formFields(fields, { title = "팀 협업 확인", description = "" } = {}) {
   const form = new URLSearchParams({
@@ -392,7 +391,7 @@ describe("Typed project fields", { concurrency: false }, () => {
     assert.deepEqual(savedFields(), [field("예산", "number", 50000)]);
   });
 
-  it("escapes text fields in full pages and live fragments and excludes them from public profiles", async () => {
+  it("escapes text fields in project pages and excludes them from public profiles", async () => {
     const label = "<img src=x onerror=bad()>";
     const value = "<script>bad()</script>";
     assert.equal(
@@ -411,11 +410,6 @@ describe("Typed project fields", { concurrency: false }, () => {
       assert.ok(html.includes("&lt;img"));
       assert.ok(html.includes("&lt;script"));
     }
-    const state = await (await live()).json();
-    assert.ok(!state.projectFields.includes(label));
-    assert.ok(!state.projectFields.includes(value));
-    assert.ok(state.projectFields.includes("&lt;img"));
-    assert.ok(state.projectFields.includes("&lt;script"));
     const user = fixture.state.users.get(ownerId);
     user.profile_public = true;
     user.featured_projects = [new mongoose.Types.ObjectId(projectId)];
@@ -428,21 +422,18 @@ describe("Typed project fields", { concurrency: false }, () => {
     assert.ok(!publicHtml.includes("&lt;script&gt;bad()"));
   });
 
-  it("reflects the first added field and the last removed field in authorized live snapshots", async () => {
+  it("shows added and removed fields when members revisit the project", async () => {
     const member = await joinMember();
-    const emptyPage = await (await fixture.request(projectPath, { cookie: member.cookie })).text();
-    assert.match(emptyPage, /data-live-region="projectFields"/);
-    const initial = await (await live(member)).json();
-    assert.equal(typeof initial.projectFields, "string");
-    assert.equal((await update([field("실시간필드", "number", 0)])).status, 303);
-    const added = await (await live(member)).json();
-    assert.ok(added.projectFields.includes("실시간필드"));
-    assert.ok(added.projectFields.includes("0"));
+    const openProject = async () => {
+      const response = await fixture.request(projectPath, { cookie: member.cookie });
+      assert.equal(response.status, 200);
+      return response.text();
+    };
+    assert.doesNotMatch(await openProject(), /id="projectFieldsTitle"/);
+    assert.equal((await update([field("비용", "number", 0)])).status, 303);
+    assert.match(await openProject(), /<dt>비용<\/dt>\s*<dd[^>]*>\s*0\s*<\/dd>/);
     assert.equal((await update([])).status, 303);
-    const removed = await (await live(member)).json();
-    assert.ok(!removed.projectFields.includes("실시간필드"));
-    const outsider = await fixture.login(outsiderId);
-    assert.equal((await live(outsider)).status, 404);
+    assert.doesNotMatch(await openProject(), /id="projectFieldsTitle"/);
   });
 
   it("rejects malformed clear markers without changing existing fields", async () => {

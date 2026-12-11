@@ -3,4 +3,3 @@
   <a href="/project/<%= project._id %><%= path %>" class="nav-link <%= tab === key ? 'active' : '' %>" <%- tab === key ? 'aria-current="page"' : '' %>><%= label %></a>
   <% } %>
 </nav>
-<%- include('project_live', { project }) %>

@@ -4,7 +4,6 @@ import mongoose from "mongoose";
 import Project from "../models/project_model.js";
 import Task from "../models/task_model.js";
 import { isProjectOwner, projectMemberIds, projectPeople } from "../module/project_access.js";
-import { notifyProject } from "../module/project_events.js";
 
 const validToken = (token: unknown): token is string =>
   typeof token === "string" && /^[A-Za-z0-9_-]{32}$/.test(token);
@@ -139,7 +138,6 @@ export async function acceptInvite(req: Request, res: Response) {
       message: "참여 가능한 인원은 최대 50명입니다. 초대 링크와 구성원 상태를 다시 확인해주세요.",
     });
   delete req.session.pendingInvite;
-  notifyProject(joined._id);
   return res.redirect(303, `/project/${joined._id}?joined=1`);
 }
 
@@ -174,7 +172,6 @@ async function removePerson(req: Request, res: Response, self: boolean) {
     return true;
   });
   if (!removed) return res.sendStatus(404);
-  notifyProject(project._id);
   if (!self && req.session.projectInvite?.projectId === String(project._id))
     delete req.session.projectInvite;
   return res.redirect(303, self ? "/projects?left=1" : `/project/${project._id}/members?removed=1`);

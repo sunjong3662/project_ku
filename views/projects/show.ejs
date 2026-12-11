@@ -28,13 +28,13 @@
 <% if (notice) { %>
 <div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
-<div data-live-region="projectFields"><%- include('../partials/project_fields', { project }) %></div>
+<%- include('../partials/project_fields', { project }) %>
 <div class="row g-5 align-items-start">
-  <div class="xl:col-8 min-w-0" data-live-region="weeklyTasks"><%- include('../partials/project_week_tasks', { project, weekTasks, nextWeekTasks }) %></div>
+  <div class="xl:col-8 min-w-0"><%- include('../partials/project_week_tasks', { project, weekTasks, nextWeekTasks }) %></div>
   <aside class="xl:col-4 min-w-0 d-flex flex-column gap-5" aria-label="프로젝트 정보">
     <section class="card card-body">
       <h2 class="h5">프로젝트 전체 진행 상황</h2>
-      <div data-live-region="progress"><%- include('../partials/project_progress', { tasks, totalCount, completedCount }) %></div>
+      <%- include('../partials/project_progress', { tasks, totalCount, completedCount }) %>
     </section>
     <section class="card card-body">
       <h2 class="h5">저장소</h2>

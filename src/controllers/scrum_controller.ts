@@ -3,7 +3,6 @@ import mongoose from "mongoose";
 import Project from "../models/project_model.js";
 import Scrum from "../models/scrum_model.js";
 import { lockProject } from "../module/project_access.js";
-import { notifyProject } from "../module/project_events.js";
 import { koreanDay, validDay, weekStart, moveDay } from "../module/scrum_module.js";
 
 type ScrumValues = { day: string; done: string; next: string; blockers: string };
@@ -111,7 +110,6 @@ export async function createScrum(req: Request, res: Response) {
     return true;
   });
   if (!created) return missing(res);
-  notifyProject(res.locals.project._id);
   return res.redirect(
     303,
     `/project/${res.locals.project._id}/scrum?week=${weekStart(values.day)}&saved=1`,
@@ -162,7 +160,6 @@ export async function updateScrum(req: Request, res: Response) {
       statusCode: 409,
       message: "스크럼을 다시 열고 최신 내용에서 수정해주세요.",
     });
-  notifyProject(res.locals.project._id);
   return res.redirect(
     303,
     `/project/${res.locals.project._id}/scrum?week=${weekStart(values.day)}&saved=1`,
@@ -180,7 +177,6 @@ export async function deleteScrum(req: Request, res: Response) {
     );
   });
   if (!removed) return missing(res);
-  notifyProject(res.locals.project._id);
   return res.redirect(
     303,
     `/project/${res.locals.project._id}/scrum?week=${weekStart(record.day)}&deleted=1`,

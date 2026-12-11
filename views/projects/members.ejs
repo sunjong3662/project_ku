@@ -12,7 +12,7 @@
   </div>
   <%- include('../partials/project_nav', { project, tab: 'members' }) %>
   <% if (notice) { %><div class="alert theme-success mb-7" role="status"><%= notice %></div><% } %>
-  <div data-live-region="members"><%- include('../partials/member_list', { people, project, isOwner }) %></div>
+  <%- include('../partials/member_list', { people, project, isOwner }) %>
 
   <div class="d-flex flex-wrap gap-5 mt-5 fs-sm fg-secondary" aria-label="구성원 권한 안내">
     <p><strong class="me-2">소유자</strong><span>프로젝트 설정 · 초대 · 구성원 관리</span></p>

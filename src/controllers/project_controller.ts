@@ -10,7 +10,6 @@ import {
 } from "../module/project_weeks.js";
 import Scrum from "../models/scrum_model.js";
 import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
-import { notifyProject } from "../module/project_events.js";
 import {
   projectFieldInputs,
   projectFieldLimits,
@@ -385,7 +384,6 @@ export async function updateProject(req: Request, res: Response) {
     { runValidators: true },
   );
   if (!updated) return projectNotFound(res);
-  notifyProject(project._id);
   return res.redirect(303, `/project/${project._id}?updated=1`);
 }
 
@@ -404,7 +402,6 @@ export async function deleteProject(req: Request, res: Response) {
     return true;
   });
   if (!removed) return projectNotFound(res);
-  notifyProject(req.params.id);
   return res.redirect(303, "/projects?deleted=1");
 }
 

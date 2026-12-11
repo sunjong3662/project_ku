@@ -4,7 +4,6 @@ import Project, { projectRepository } from "../models/project_model.js";
 import Task, { taskCompletion } from "../models/task_model.js";
 import { otherTaskCommitShas, savedCommitSha, taskCommitStart } from "../module/task_commits.js";
 import { lockProject, projectMemberIds, projectPeople } from "../module/project_access.js";
-import { notifyProject } from "../module/project_events.js";
 import { getBranches, getCommits, GitHubApiError } from "../module/github_module.js";
 import {
   hasTaskPhoto,
@@ -130,7 +129,6 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
     return true;
   });
   if (!created) return notFound(res);
-  notifyProject(projectId);
   return res.redirect(303, `/project/${projectId}/tasks`);
 }
 
@@ -456,7 +454,6 @@ export async function editTask(req: TaskRequest, res: TaskResponse) {
     throw error;
   }
 
-  notifyProject(res.locals.project._id);
   return res.redirect(303, `/task/${task._id}`);
 }
 
@@ -489,6 +486,5 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
       message: lastWeeklyTaskMessage,
     });
   }
-  notifyProject(projectId);
   return res.redirect(303, `/project/${projectId}/tasks?deleted=1`);
 }

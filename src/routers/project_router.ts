@@ -19,18 +19,7 @@ import { collaborationRouter } from "./collaboration_router.js";
 
 export const projectRouter = Router();
 
-projectRouter.use(
-  ["/projects", "/project"],
-  requireLogin,
-  (req, res, next) => {
-    const method = req.body?._method;
-    if (req.method === "POST" && (method === "PUT" || method === "DELETE")) {
-      req.method = method;
-    }
-    next();
-  },
-  checkCsrfToken,
-);
+projectRouter.use(["/projects", "/project"], requireLogin, checkCsrfToken);
 
 projectRouter.get("/projects", getProjects);
 projectRouter.route("/project").get(newProject).post(createProject);

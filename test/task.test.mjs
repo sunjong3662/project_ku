@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import taskRouter from "../dist/routers/task_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
@@ -347,6 +348,7 @@ describe("Task HTTP routes", () => {
     app.set("view engine", "ejs");
     app.set("views", fileURLToPath(new URL("../views", import.meta.url)));
     app.use(express.urlencoded({ extended: false }));
+    app.use(methodOverride("_method"));
     app.use(
       session({
         secret: "task-tests-only",

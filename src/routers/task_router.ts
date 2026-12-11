@@ -36,18 +36,7 @@ router
   .get(createTaskPage)
   .post(checkCsrfToken, createTask);
 
-router.use(
-  "/task/:id",
-  requireLogin,
-  (req, res, next) => {
-    const method = req.query._method;
-    if (req.method === "POST" && (method === "PUT" || method === "DELETE")) {
-      req.method = method;
-    }
-    next();
-  },
-  requireTaskMember,
-);
+router.use("/task/:id", requireLogin, requireTaskMember);
 
 router
   .route("/task/:id")

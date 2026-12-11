@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
 import { projectRouter } from "../dist/routers/project_router.js";
@@ -212,6 +213,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     app.set("view engine", "ejs");
     app.set("views", fileURLToPath(new URL("../views", import.meta.url)));
     app.use(express.urlencoded({ extended: false }));
+    app.use(methodOverride("_method"));
     app.use(
       session({
         name: "projectku.sid",

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
 import User from "../dist/models/user_model.js";
@@ -144,6 +145,7 @@ describe("Public profiles", { concurrency: false }, () => {
     app.set("views", fileURLToPath(new URL("../views", import.meta.url)));
     app.use(express.urlencoded({ extended: false }));
     app.use(express.json());
+    app.use(methodOverride("_method"));
     app.use(
       session({
         secret: "isolated-profile-test-secret",

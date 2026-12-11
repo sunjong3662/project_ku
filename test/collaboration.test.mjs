@@ -65,6 +65,27 @@ describe("Team collaboration", { concurrency: false }, () => {
     if (fixture) await fixture.close();
   });
 
+  it("reads form method overrides only from POST query strings", async () => {
+    const task = await createTask(owner, ownerId);
+    const taskPath = `/task/${task._id}`;
+    const writesBefore = fixture.state.writes.length;
+
+    const profile = await post("/profile?_method=PUT", owner);
+    assert.equal(profile.status, 404);
+
+    for (const url of [path, taskPath]) {
+      const bodyOnly = await post(url, owner, { _method: "DELETE" });
+      assert.equal(bodyOnly.status, 404, url);
+
+      const detail = await fixture.request(url + "?_method=DELETE", {
+        cookie: owner.cookie,
+      });
+
+      assert.equal(detail.status, 200, url);
+    }
+    assert.equal(fixture.state.writes.length, writesBefore);
+  });
+
   it(
     "keeps legacy projects private and blocks outsiders before project " +
       "or task access",
@@ -281,7 +302,7 @@ describe("Team collaboration", { concurrency: false }, () => {
       );
 
       assert.equal(
-        (await post(path, member, { _method: "DELETE" })).status,
+        (await post(path + "?_method=DELETE", member)).status,
         404,
       );
 
@@ -321,9 +342,8 @@ describe("Team collaboration", { concurrency: false }, () => {
 
       for (const method of ["PUT", "DELETE"]) {
         const response = await post(
-          path + `/scrum/${memberId}`,
+          path + `/scrum/${memberId}?_method=${method}`,
           owner,
-          { _method: method },
         );
 
         assert.equal(response.status, 404, method);
@@ -449,7 +469,7 @@ describe("Team collaboration", { concurrency: false }, () => {
       fixture.state.failLegacyDelete = true;
 
       assert.equal(
-        (await post(path, owner, { _method: "DELETE" })).status,
+        (await post(path + "?_method=DELETE", owner)).status,
         500,
       );
 
@@ -460,7 +480,7 @@ describe("Team collaboration", { concurrency: false }, () => {
       fixture.state.failLegacyDelete = false;
 
       assert.equal(
-        (await post(path, owner, { _method: "DELETE" })).status,
+        (await post(path + "?_method=DELETE", owner)).status,
         303,
       );
 

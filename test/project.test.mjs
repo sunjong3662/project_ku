@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import mongoose from "mongoose";
 import {
   parseProjectCreationForm,
@@ -386,6 +387,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     );
 
     app.use(express.json({ limit: "16kb" }));
+    app.use(methodOverride("_method"));
     app.use((req, res, next) => {
       res.locals.currentUser = null;
       res.locals.csrfToken = "";
@@ -1343,11 +1345,21 @@ describe("Project CRUD", { concurrency: false }, () => {
     async () => {
       const auth = await authenticated();
       const id = String(seed()._id);
-      const updated = await request(`/project/${id}`, {
+      const projectPath = `/project/${id}`;
+      const editAction = projectPath + "?_method=PUT";
+      const deleteAction = projectPath + "?_method=DELETE";
+      for (const [url, action] of [
+        [projectPath + "/edit", editAction],
+        [projectPath, deleteAction],
+      ]) {
+        const page = await request(url, { cookie: auth.cookie });
+        assert.ok((await page.text()).includes(`action="${action}"`));
+      }
+
+      const updated = await request(editAction, {
         cookie: auth.cookie,
         method: "POST",
         form: {
-          _method: "PUT",
           _csrf: auth.csrf,
           title: "Form update",
         },
@@ -1356,11 +1368,10 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(updated.status, 303);
       assert.equal(records.get(id).title, "Form update");
 
-      const deleted = await request(`/project/${id}`, {
+      const deleted = await request(deleteAction, {
         cookie: auth.cookie,
         method: "POST",
         headers: { "x-csrf-token": auth.csrf },
-        form: { _method: "DELETE" },
       });
 
       assert.equal(deleted.status, 303);

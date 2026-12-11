@@ -3,6 +3,7 @@ import "dotenv/config";
 import path from "node:path";
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import MongoStore from "connect-mongo";
 import { fileURLToPath } from "node:url";
 
@@ -48,6 +49,7 @@ app.use((req, res, next) => {
 app.post("/project", parseProjectCreationForm);
 app.use(express.urlencoded({ extended: false, limit: "64kb" }));
 app.use(express.json({ limit: "64kb" }));
+app.use(methodOverride("_method"));
 
 (async () => {
   const sessionSecret = process.env.SESSION_SECRET;

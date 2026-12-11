@@ -1,8 +1,8 @@
 <%
   const isEdit = mode === 'edit';
   const pageTitle = isEdit ? '프로젝트 수정' : '프로젝트 만들기';
-  const formAction = isEdit ? '/project/' + project._id : '/project';
-  const cancelPath = isEdit ? formAction : '/projects';
+  const cancelPath = isEdit ? '/project/' + project._id : '/projects';
+  const formAction = isEdit ? cancelPath + '?_method=PUT' : '/project';
   const titleHelp = errors.title ? 'titleHelp titleError' : 'titleHelp';
   const descriptionHelp = errors.description
     ? 'descriptionHelp descriptionError' : 'descriptionHelp';
@@ -136,9 +136,6 @@
           action="<%= formAction %>"
           method="post">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <% if (isEdit) { %>
-          <input type="hidden" name="_method" value="PUT" />
-          <% } %>
           <div class="mb-5 md:mb-7">
             <div class="form-floating mb-3">
               <label for="projectTitle">프로젝트명 (필수)</label>

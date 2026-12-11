@@ -43,7 +43,6 @@ const update = (fields, auth = owner) =>
 function formFields(fields, { title = "팀 협업 확인", description = "" } = {}) {
   const form = new URLSearchParams({
     _csrf: owner.csrf,
-    _method: "PUT",
     title,
     description,
     custom_fields_present: "1",
@@ -162,7 +161,7 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       assert.equal(
         (
-          await fixture.request(projectPath, {
+          await fixture.request(projectPath + "?_method=PUT", {
             cookie: owner.cookie,
             method: "POST",
             form,
@@ -195,7 +194,7 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       assert.equal(
         (
-          await fixture.request(projectPath, {
+          await fixture.request(projectPath + "?_method=PUT", {
             cookie: owner.cookie,
             method: "POST",
             form: formFields([]),
@@ -308,7 +307,7 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       assert.equal(
         (
-          await fixture.request(projectPath, {
+          await fixture.request(projectPath + "?_method=PUT", {
             cookie: owner.cookie,
             method: "POST",
             form,
@@ -708,7 +707,7 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       assert.ok(Buffer.byteLength(form.toString()) > 16 * 1024);
 
-      const response = await fixture.request(projectPath, {
+      const response = await fixture.request(projectPath + "?_method=PUT", {
         cookie: owner.cookie,
         method: "POST",
         form,

@@ -210,8 +210,7 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
 
       assert.equal(
         (
-          await post(projectPath, member, {
-            _method: "PUT",
+          await post(projectPath + "?_method=PUT", member, {
             title: "설정 변경 시도",
           })
         ).status,

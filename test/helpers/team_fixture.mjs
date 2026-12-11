@@ -1,5 +1,6 @@
 import express from "express";
 import session from "express-session";
+import methodOverride from "method-override";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
@@ -385,6 +386,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
   );
 
   app.use(express.json({ limit: "64kb" }));
+  app.use(methodOverride("_method"));
   app.use((req, res, next) => {
     res.locals.currentUser = null;
     res.locals.csrfToken = "";

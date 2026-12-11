@@ -29,19 +29,10 @@ collaborationRouter.get(
   showMembers,
 );
 
-collaborationRouter.post(
-  "/project/:id/invite",
-  requireProjectMember,
-  requireProjectOwner,
-  createInvite,
-);
-
-collaborationRouter.post(
-  "/project/:id/invite/revoke",
-  requireProjectMember,
-  requireProjectOwner,
-  revokeInvite,
-);
+collaborationRouter
+  .route("/project/:id/invite")
+  .post(requireProjectMember, requireProjectOwner, createInvite)
+  .delete(requireProjectMember, requireProjectOwner, revokeInvite);
 
 collaborationRouter.post(
   "/project/:id/members/:userId/remove",

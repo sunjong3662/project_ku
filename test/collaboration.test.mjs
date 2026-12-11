@@ -145,30 +145,62 @@ describe("Team collaboration", { concurrency: false }, () => {
       assert.equal((await post(link, member)).status, 303);
       assert.equal((await post(link, member)).status, 303);
       assert.deepEqual(project.members.map(String), [memberId]);
+      const writesBefore = fixture.state.writes.length;
+
       assert.equal((await post(path + "/invite", member)).status, 403);
-      assert.equal((await post(path + "/invite/revoke", member)).status, 403);
-      assert.equal(
-        (
-          await fixture.request(path + "/invite", {
-            cookie: owner.cookie,
-            method: "POST",
-            form: {},
-          })
-        ).status,
-        403,
-      );
+      const denied = await fixture.request(path + "/invite", {
+        cookie: member.cookie,
+        method: "DELETE",
+        form: { _csrf: member.csrf },
+      });
 
-      assert.equal(
-        (await fixture.request(path + "/members", { cookie: member.cookie }))
-          .status,
-        200,
-      );
+      assert.equal(denied.status, 403);
+      for (const method of ["POST", "DELETE"]) {
+        const missingToken = await fixture.request(path + "/invite", {
+          cookie: owner.cookie,
+          method,
+          form: {},
+        });
 
-      const memberHtml = await (
-        await fixture.request(path + "/members", { cookie: member.cookie })
-      ).text();
+        assert.equal(missingToken.status, 403);
+      }
 
-      assert.ok(!memberHtml.includes("data-invite-path"));
+      assert.equal((await post(path + "/invite/revoke", owner)).status, 404);
+      assert.equal(fixture.state.writes.length, writesBefore);
+
+      for (const viewer of [owner, member]) {
+        const page = await fixture.request(path + "/members", {
+          cookie: viewer.cookie,
+        });
+
+        assert.equal(page.status, 200);
+        const html = await page.text();
+        for (const [id, name] of [
+          [ownerId, "테스트 소유자"],
+          [memberId, "테스트 참여자"],
+        ]) {
+          const profileLink = new RegExp(
+            `<a\\b[^>]*href="/profile/${id}"[^>]*>([\\s\\S]*?)</a>`,
+          );
+
+          const label = html.match(profileLink)?.[1];
+          assert.equal(label?.replace(/<[^>]+>/g, "").trim(), name);
+        }
+        const revokeAction = `action="${path}/invite?_method=DELETE"`;
+
+        assert.equal(html.includes(revokeAction), viewer === owner);
+        if (viewer === member) assert.ok(!html.includes("data-invite-path"));
+      }
+
+      const revoked = await fixture.request(path + "/invite", {
+        cookie: owner.cookie,
+        method: "DELETE",
+        form: { _csrf: owner.csrf },
+      });
+
+      assert.equal(revoked.status, 303);
+      assert.equal((await post(link, outsider)).status, 404);
+      assert.deepEqual(project.members.map(String), [memberId]);
     },
   );
 
@@ -206,8 +238,9 @@ describe("Team collaboration", { concurrency: false }, () => {
       assert.equal((await post(second, member)).status, 404);
 
       const third = await invite();
-      await post(path + "/invite/revoke", owner);
+      const revoked = await post(path + "/invite?_method=DELETE", owner);
 
+      assert.equal(revoked.status, 303);
       assert.equal(
         (await fixture.request(third, { cookie: member.cookie })).status,
         404,

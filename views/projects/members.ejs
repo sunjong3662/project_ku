@@ -167,7 +167,8 @@
           </button>
         </form>
         <% if (inviteExpires) { %>
-        <form method="post" action="/project/<%= project._id %>/invite/revoke">
+        <form method="post"
+          action="/project/<%= project._id %>/invite?_method=DELETE">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button class="btn-text theme-danger" type="submit">링크 폐기</button>
         </form>

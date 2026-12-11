@@ -128,7 +128,7 @@ export async function createInvite(req: Request, res: Response) {
 }
 
 /**
- * @route POST /project/:id/invite/revoke
+ * @route DELETE /project/:id/invite
  * @description Revoke the current invite link.
  */
 export async function revokeInvite(req: Request, res: Response) {

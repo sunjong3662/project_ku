@@ -688,10 +688,11 @@ describe("OAuth authentication", { concurrency: false }, () => {
 
       assert.ok(authenticatedSessionId);
 
+      const csrfToken = beforeLogout[authenticatedSessionId].csrfToken;
       const response = await request("/logout", {
         method: "POST",
         cookie: authenticatedCookie,
-        headers: { "x-csrf-token": beforeLogout[authenticatedSessionId].csrfToken },
+        body: new URLSearchParams({ _csrf: csrfToken }),
       });
 
       assert.equal(response.status, 302);
@@ -810,11 +811,11 @@ describe("OAuth authentication", { concurrency: false }, () => {
       ([, s]) => s.userId === databaseUserId && !s.githubOAuth,
     );
 
-    const headers = { "x-csrf-token": data.csrfToken };
+    const body = new URLSearchParams({ _csrf: data.csrfToken });
     const start = await request("/auth/github", {
       method: "POST",
       cookie,
-      headers,
+      body,
     });
 
     assert.equal(start.status, 303);
@@ -836,7 +837,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     return {
       cookie,
       id,
-      headers,
+      body,
       sessionData,
       state,
     };
@@ -882,7 +883,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
       const unlink = await request("/auth/github/logout", {
         method: "POST",
         cookie: first.cookie,
-        headers: first.headers,
+        body: first.body,
       });
 
       assert.equal(unlink.status, 303);
@@ -949,7 +950,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
         const start = await request("/auth/github", {
           cookie: flow.cookie,
           method: "POST",
-          headers: flow.headers,
+          body: flow.body,
         });
 
         const state = new URL(start.headers.get("location")).searchParams.get(

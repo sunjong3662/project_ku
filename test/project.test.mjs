@@ -1341,7 +1341,7 @@ describe("Project CRUD", { concurrency: false }, () => {
   );
 
   it(
-    "uses the router's form method override and accepts the CSRF header",
+    "requires the form CSRF token when overriding the request method",
     async () => {
       const auth = await authenticated();
       const id = String(seed()._id);
@@ -1368,10 +1368,19 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(updated.status, 303);
       assert.equal(records.get(id).title, "Form update");
 
-      const deleted = await request(deleteAction, {
+      const headerOnly = await request(deleteAction, {
         cookie: auth.cookie,
         method: "POST",
         headers: { "x-csrf-token": auth.csrf },
+      });
+
+      assert.equal(headerOnly.status, 403);
+      assert.ok(records.has(id));
+
+      const deleted = await request(deleteAction, {
+        cookie: auth.cookie,
+        method: "POST",
+        form: { _csrf: auth.csrf },
       });
 
       assert.equal(deleted.status, 303);

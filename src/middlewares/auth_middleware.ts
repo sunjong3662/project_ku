@@ -63,7 +63,7 @@ export const checkCsrfToken = (
     return next();
   }
 
-  const token = req.body?._csrf ?? req.get("x-csrf-token");
+  const token = req.body?._csrf;
   if (
     typeof token !== "string" ||
     !req.session.csrfToken ||

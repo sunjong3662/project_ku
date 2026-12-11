@@ -1,53 +1,58 @@
-const status = document.getElementById("status");
-const deadline = document.getElementById("taskDeadline");
-const memo = document.getElementById("memo");
-const photo = document.getElementById("photo");
-const attachment = document.getElementById("attachment");
-const requiredLabel = document.getElementById("memo-required");
-const memoHelp = document.getElementById("memo-help");
-const savedDeadline = Number(deadline.dataset.savedDeadline);
+const form = document.getElementById("task-evidence-form");
+const deadline = Date.parse(document.getElementById("taskDeadline").dateTime);
+const error = document.getElementById("completion-error");
+const { memo, photo, attachment } = form.elements;
+const done = form.dataset.done === "true";
+let invalidField;
 
-function needsMemo() {
-  if (status.value !== "done") return false;
-  if (status.dataset.wasDone === "true") {
-    return status.dataset.completedLate === "true";
+function clearError() {
+  invalidField?.removeAttribute("aria-invalid");
+  invalidField = undefined;
+  error.hidden = true;
+  error.textContent = "";
+}
+
+function completionError() {
+  const late = done
+    ? form.dataset.completedLate === "true"
+    : Date.now() > deadline;
+
+  if (late && !memo.value.trim()) {
+    return [memo, "마감 후 완료하려면 메모를 입력해주세요."];
   }
 
-  // datetime-local 입력값은 한국 시간이다.
-  const enteredDeadline = Date.parse(deadline.value + "+09:00");
-  return Date.now() > Math.min(savedDeadline, enteredDeadline);
-}
+  if (photo.dataset.hasSavedPhoto !== "true" && !photo.files.length) {
+    return [photo, "작업 스크린샷을 추가해주세요."];
+  }
 
-function updateRequirements() {
-  photo.required = status.value === "done" && photo.dataset.hasSavedPhoto !== "true";
-  memo.required = needsMemo();
-  requiredLabel.hidden = !memo.required;
-  const blank = memo.required && !memo.value.trim();
-  memo.setCustomValidity(blank ? memoHelp.textContent.trim() : "");
-}
-
-status.addEventListener("change", updateRequirements);
-deadline.addEventListener("input", updateRequirements);
-memo.addEventListener("input", updateRequirements);
-memo.form.addEventListener("change", () => attachment.setCustomValidity(""));
-memo.form.addEventListener("submit", (event) => {
-  // 폼을 연 뒤에 마감이 지났을 수 있다.
-  updateRequirements();
-  const checkedCommit = memo.form.querySelector(
+  const checkedCommit = form.querySelector(
     ':is([name="keptCommits"], [name="commits"]):checked:enabled',
   );
 
-  const missingEvidence =
-    status.value === "done" &&
-    !checkedCommit &&
-    attachment.dataset.hasSavedAttachment !== "true" &&
-    !attachment.files.length;
+  const hasAttachment =
+    attachment.dataset.hasSavedAttachment === "true" || attachment.files.length;
 
-  attachment.setCustomValidity(
-    missingEvidence ? "커밋을 선택하거나 첨부 파일을 추가해주세요." : "",
-  );
+  if (!checkedCommit && !hasAttachment) {
+    return [attachment, "커밋을 선택하거나 첨부 파일을 추가해주세요."];
+  }
 
-  if (!memo.form.reportValidity()) event.preventDefault();
+  return null;
+}
+
+form.addEventListener("input", clearError);
+form.addEventListener("submit", (event) => {
+  clearError();
+  const action = event.submitter?.id;
+  if (!done && action !== "complete-task") return;
+
+  const problem = completionError();
+  if (!problem) return;
+
+  event.preventDefault();
+  const [field, message] = problem;
+  invalidField = field;
+  field.setAttribute("aria-invalid", "true");
+  error.textContent = message;
+  error.hidden = false;
+  field.focus();
 });
-
-updateRequirements();

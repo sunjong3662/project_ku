@@ -1,26 +1,21 @@
-<%- include('../partials/header', { activePage: 'projects' }) %>
-<nav aria-label="현재 위치">
-  <ol class="breadcrumb mb-5">
-    <li class="breadcrumb-item">
-      <a class="breadcrumb-link"
-        href="/projects">내 프로젝트들</a>
-    </li>
-    <li class="breadcrumb-divider" aria-hidden="true"></li>
-    <li class="breadcrumb-item">
-      <a class="breadcrumb-link"
-        href="/project/<%= project_id %>">프로젝트 상세</a>
-    </li>
-    <li class="breadcrumb-divider" aria-hidden="true"></li>
-    <li class="breadcrumb-item">
-      <a class="breadcrumb-link"
-        href="/project/<%= project_id %>/tasks">전체 작업</a>
-    </li>
-    <li class="breadcrumb-divider" aria-hidden="true"></li>
-    <li class="breadcrumb-item" aria-current="page">
-      <span class="breadcrumb-link active">작업 생성</span>
-    </li>
-  </ol>
-</nav>
+<%- include('../partials/header', {
+  activePage: 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    {
+      label: '프로젝트 상세',
+      href: `/project/${project_id}`,
+    },
+    {
+      label: '전체 작업',
+      href: `/project/${project_id}/tasks`,
+    },
+    { label: '작업 생성' },
+  ],
+}) %>
 <h1 class="h3 mb-6">작업 생성</h1>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
@@ -38,7 +33,7 @@
           <div class="form-field mb-7">
             <label for="taskWeek">작업 주차</label>
             <select class="form-control" id="taskWeek" name="scrum_week"
-              aria-describedby="taskWeekHelp" required>
+              aria-describedby="taskWeekHelp" data-combobox required>
               <% for (let week = 1; week <= totalWeeks; week++) { %>
                 <option value="<%= week %>"
                   <%= week === selectedWeek ? 'selected' : '' %>>
@@ -50,10 +45,14 @@
               다음 주차가 시작되는 자정(한국 시간)에 마감됩니다.
             </p>
           </div>
-          <div class="mb-7"><%- include('../partials/assignee_select', { people, selectedAssignee: '' }) %></div>
+          <div class="mb-7">
+            <%- include('../partials/assignee_select',
+              { selectedAssignee: '' }) %>
+          </div>
           <div class="d-flex align-items-center gap-3 flex-wrap">
             <button class="btn-solid theme-primary" type="submit">작업 생성</button>
-            <a class="btn-outline theme-secondary" href="/project/<%= project_id %>/tasks">취소</a>
+            <a class="btn-outline theme-secondary"
+              href="/project/<%= project_id %>/tasks">취소</a>
           </div>
         </form>
       </div>

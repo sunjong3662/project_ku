@@ -1,3 +1,5 @@
+import { syncCombobox } from "./combobox.js";
+
 const branch = document.getElementById("branch");
 
 if (branch) {
@@ -8,11 +10,11 @@ if (branch) {
   const loadButton = document.getElementById("load-commits");
   const loading = document.getElementById("loading");
   const error = document.getElementById("commit-error");
-  const save = document.getElementById("save-task");
+  const actions = document.getElementById("task-actions");
   let options = document.getElementById("commit-options");
   let pending;
 
-  save.form.addEventListener("click", (event) => {
+  actions.form.addEventListener("click", (event) => {
     const more = event.target.closest("summary")?.parentElement;
     if (!more?.matches("details[data-more-commits]")) return;
     event.preventDefault();
@@ -26,10 +28,15 @@ if (branch) {
     focusTarget.focus({ preventScroll: true });
   });
 
-  // Without JavaScript the same GET form loads the full edit page.
+  // JavaScript 없이도 같은 GET 폼으로 완료 자료 화면을 다시 열 수 있다.
   loadButton.hidden = error.hidden;
-  branch.addEventListener("change", () => branchForm.requestSubmit());
-  range.addEventListener("change", () => branchForm.requestSubmit());
+  function scheduleCommitQuery() {
+    // 선택 메뉴가 닫히고 버튼으로 포커스가 돌아온 다음 조회한다.
+    queueMicrotask(() => branchForm.requestSubmit());
+  }
+
+  branch.addEventListener("change", scheduleCommitQuery);
+  range.addEventListener("change", scheduleCommitQuery);
   branchForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     pending?.abort();
@@ -39,7 +46,7 @@ if (branch) {
     url.search = new URLSearchParams(new FormData(branchForm));
     options.hidden = true;
     error.hidden = true;
-    save.disabled = true;
+    actions.disabled = true;
     loading.classList.replace("d-none", "d-flex");
 
     try {
@@ -47,8 +54,13 @@ if (branch) {
         headers: { "X-Requested-With": "XMLHttpRequest" },
         signal: request.signal,
       });
+
       if (!response.ok || response.redirected) throw new Error();
-      const html = new DOMParser().parseFromString(await response.text(), "text/html");
+      const html = new DOMParser().parseFromString(
+        await response.text(),
+        "text/html",
+      );
+
       const next = html.getElementById("commit-options");
       if (pending !== request) return;
       if (
@@ -68,6 +80,8 @@ if (branch) {
       if (pending !== request) return;
       branch.value = selected.value;
       range.value = selectedRange.value;
+      syncCombobox(branch);
+      syncCombobox(range);
       error.textContent = "커밋을 불러오지 못했습니다. 다시 조회해주세요.";
       error.hidden = false;
       loadButton.hidden = false;
@@ -76,12 +90,13 @@ if (branch) {
         pending = undefined;
         options.hidden = false;
         loading.classList.replace("d-flex", "d-none");
-        save.disabled = false;
+        actions.disabled = false;
       }
     }
   });
 
-  save.form.addEventListener("submit", (event) => {
+  actions.form.addEventListener("submit", (event) => {
     if (pending) event.preventDefault();
   });
+
 }

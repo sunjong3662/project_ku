@@ -1,0 +1,193 @@
+<%
+  const dateOptions = { timeZone: 'Asia/Seoul' };
+  const pageTitle = task.is_done ? '완료 자료 수정' : '작업 완료';
+%>
+<%- include('../partials/header', {
+  activePage: 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    {
+      label: '작업 상세',
+      href: `/task/${task._id}`,
+    },
+    { label: pageTitle },
+  ],
+}) %>
+<h1 class="h3 mb-6"><%= pageTitle %></h1>
+<div class="row">
+  <div class="xl:col-8 lg:col-10">
+    <div class="card mb-7">
+      <div class="card-header">완료 자료</div>
+      <div class="card-body">
+        <form id="branch-query" action="/task/<%= task._id %>/complete"
+          method="get" hidden></form>
+        <form id="task-evidence-form" action="/task/<%= task._id %>/evidence"
+          method="post" enctype="multipart/form-data"
+          data-done="<%= task.is_done %>"
+          data-completed-late="<%= completedLate %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="version" value="<%= task.__v ?? 0 %>">
+          <input type="hidden" name="editCommits" value="1">
+          <input type="hidden" id="selected-branch" name="branch"
+            value="<%= branch %>">
+          <input type="hidden" id="selected-range" name="commitRange"
+            value="<%= commitRange %>">
+          <dl class="row gy-3 mb-7">
+            <div class="sm:col-6">
+              <dt>작업명</dt>
+              <dd class="mb-0 text-break"><%= task.title %></dd>
+            </div>
+            <div class="sm:col-6">
+              <dt>담당자</dt>
+              <dd class="mb-0 text-break"><%= assigneeName %></dd>
+            </div>
+            <div class="sm:col-6">
+              <dt>마감 기한 (한국 시간)</dt>
+              <dd class="mb-0">
+                <time id="taskDeadline"
+                  datetime="<%= task.deadline.toISOString() %>">
+                  <%= task.deadline.toLocaleString('ko-KR', dateOptions) %>
+                </time>
+              </dd>
+            </div>
+            <div class="sm:col-6">
+              <dt>진행 여부</dt>
+              <dd class="mb-0"><%= task.is_done ? '완료' : '미완료' %></dd>
+            </div>
+          </dl>
+          <div class="form-field mb-7">
+            <label for="memo">
+              작업 메모
+            </label>
+            <textarea class="form-control"
+              id="memo" name="memo" maxlength="500" rows="5"
+              aria-describedby="memo-help"
+              placeholder="작업 메모"><%= task.memo || '' %></textarea>
+            <span class="form-text" id="memo-help">마감 후 완료하려면 메모를 입력해주세요.</span>
+          </div>
+          <div class="form-field mb-7">
+            <label for="photo">작업 스크린샷</label>
+            <input class="form-control"
+              name="photo" type="file" id="photo"
+              data-has-saved-photo="<%= hasSavedPhoto %>"
+              aria-describedby="photo-help evidence-help"
+              accept="image/jpeg,image/png,image/gif,image/webp">
+            <div class="form-text" id="photo-help">
+              PNG, JPEG, GIF, WebP · 최대 5 MiB.
+              <% if (hasSavedPhoto) { %>
+              새 이미지를 선택하면
+              <a href="/task/<%= task._id %>/photo">기존 스크린샷</a>을 교체합니다.
+              <% } %>
+            </div>
+            <div class="form-text" id="evidence-help">
+              완료하려면 스크린샷과 함께 커밋을 하나 이상 선택하거나 별도 파일을 첨부해주세요.
+            </div>
+          </div>
+          <div class="form-field mb-7">
+            <label for="attachment">첨부 파일</label>
+            <input class="form-control"
+              name="attachment" type="file" id="attachment"
+              data-has-saved-attachment="<%= !!task.attachment?.filename %>"
+              aria-describedby="attachment-help evidence-help">
+            <div class="form-text" id="attachment-help">
+              최대 5 MiB.
+              <% if (task.attachment?.filename) { %>
+              새 파일을 선택하면 기존 파일을 교체합니다.
+              <a class="text-break" href="/task/<%= task._id %>/attachment"
+                download><%= task.attachment.filename %></a>
+              <% } %>
+            </div>
+          </div>
+          <% if (savedCommits.length) { %>
+          <fieldset class="mb-7">
+            <legend class="form-label fs-md">저장된 커밋</legend>
+            <ul class="list-group">
+              <% savedCommits.forEach(({ index, label, used }) => { %>
+              <li class="list-group-item d-flex align-items-start gap-3 py-4
+                    <%= used ? 'bg-subtle-secondary fg-secondary' : '' %>">
+                <input class="check z-2"
+                  type="checkbox" name="keptCommits"
+                  id="saved-<%= index %>" value="<%= index %>" checked
+                  <% if (used) { %>
+                    aria-describedby="saved-note-<%= index %>"
+                  <% } %>>
+                <label class="stretched-link font-monospace fs-sm
+                  min-w-0 text-break"
+                  for="saved-<%= index %>"><%= label %></label>
+                <% if (used) { %>
+                <span id="saved-note-<%= index %>"
+                  class="badge theme-secondary ms-auto">
+                  다른 작업에 연결됨
+                </span>
+                <% } %>
+              </li>
+              <% }) %>
+            </ul>
+          </fieldset>
+          <% } %>
+          <div class="mb-7">
+            <% if (branches.length) { %>
+            <div class="form-field mb-5">
+              <label for="branch">커밋 브랜치</label>
+              <select id="branch" form="branch-query" name="branch"
+                class="form-control" data-combobox>
+                <% branches.forEach(item => { %>
+                <option value="<%= item.name %>"
+                  <%= item.name === branch ? 'selected' : '' %>>
+                  <%= item.name %>
+                </option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="form-field mb-5">
+              <label for="commit-range">커밋 조회 기간</label>
+              <select id="commit-range" form="branch-query" name="commitRange"
+                class="form-control" data-combobox>
+                <option value="task"
+                  <%= commitRange === 'task' ? 'selected' : '' %>>
+                  작업 시작 이후
+                </option>
+                <option value="all"
+                  <%= commitRange === 'all' ? 'selected' : '' %>>
+                  전체 기간
+                </option>
+              </select>
+            </div>
+            <button type="submit" form="branch-query" id="load-commits"
+              class="btn-outline theme-primary btn-sm mb-5">커밋 조회</button>
+            <% } %>
+            <p id="commit-error" class="alert theme-warning" role="status"
+              <%= githubError ? '' : 'hidden' %>><%= githubError %></p>
+            <div id="loading" class="d-none justify-content-center">
+              <div class="spinner-border" role="status">
+                <span class="visually-hidden">커밋을 불러오는 중</span>
+              </div>
+            </div>
+            <%- include('../partials/task_commit_options') %>
+          </div>
+          <p class="alert theme-danger" id="completion-error" role="alert"
+            hidden></p>
+          <fieldset id="task-actions" class="d-flex gap-3 flex-wrap"
+            aria-label="완료 자료 저장">
+            <button id="save-task" class="btn-solid theme-primary"
+              type="submit"><%= task.is_done ? '자료 저장' : '임시 저장' %></button>
+            <% if (!task.is_done) { %>
+              <button id="complete-task" class="btn-outline theme-primary"
+                type="submit" formaction="/task/<%= task._id %>/complete"
+                aria-describedby="evidence-help">완료 처리</button>
+            <% } %>
+            <a class="btn-outline theme-secondary" href="/task/<%= task._id %>">
+              취소
+            </a>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/js/task_completion.js"></script>
+<script type="module" src="/js/task_commits.js"></script>
+<%- include('../partials/footer') %>

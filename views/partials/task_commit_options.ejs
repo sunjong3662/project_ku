@@ -1,24 +1,50 @@
-<div id="commit-options" data-branch="<%= branch %>" data-range="<%= commitRange %>">
+<div id="commit-options" data-branch="<%= branch %>"
+  data-range="<%= commitRange %>">
   <% if (branch) { %>
   <% if (commitRange === 'task') { %>
   <p class="form-text mb-3">
     작업 시작 <%= commitStart.toLocaleString('ko-KR', {
-          timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short',
-        }) %> (한국 시간)
+      timeZone: 'Asia/Seoul',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }) %> (한국 시간)
   </p>
   <% } %>
 
   <% if (commitOptions.length) { %>
-  <% const initialCount = 5; %>
+  <%
+    function renderCommitRows(rows) {
+      for (const { sha, label, used } of rows) {
+  %>
+    <li class="list-group-item d-flex align-items-start gap-3 py-4
+      <%= used ? 'bg-subtle-secondary fg-secondary' : '' %>" tabindex="-1">
+      <input class="check z-2"
+        type="checkbox" name="commits"
+        id="commit-<%= sha %>" value="<%= sha %>"
+        <% if (used) { %>disabled aria-describedby="used-<%= sha %>"<% } %>>
+      <label class="stretched-link font-monospace fs-sm min-w-0 text-break"
+        for="commit-<%= sha %>"><%= label %></label>
+      <% if (used) { %>
+      <span id="used-<%= sha %>" class="badge theme-secondary ms-auto">
+        다른 작업에 연결됨
+      </span>
+      <% } %>
+    </li>
+  <%
+      }
+    }
+
+    const visibleCount = 5;
+  %>
   <p class="form-text mb-3" id="commit-help">이 작업에 해당하는 커밋을 선택해주세요.</p>
   <ul id="commits" class="list-group" aria-labelledby="commit-help">
-    <%- include('task_commit_rows', { rows: commitOptions.slice(0, initialCount) }) %>
+    <% renderCommitRows(commitOptions.slice(0, visibleCount)); %>
   </ul>
-  <% if (commitOptions.length > initialCount) { %>
+  <% if (commitOptions.length > visibleCount) { %>
   <details class="mt-3" data-more-commits>
     <summary class="btn-outline theme-secondary btn-sm">더보기</summary>
     <ul class="list-group mt-3" aria-labelledby="commit-help">
-      <%- include('task_commit_rows', { rows: commitOptions.slice(initialCount) }) %>
+      <% renderCommitRows(commitOptions.slice(visibleCount)); %>
     </ul>
   </details>
   <% } %>

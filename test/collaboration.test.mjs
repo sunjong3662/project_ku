@@ -144,7 +144,9 @@ describe("Team collaboration", { concurrency: false }, () => {
     assert.equal((await post(fourth, member)).status, 409);
   });
 
-  it("lists joined projects and shares tasks, assignees and calculated progress", async () => {
+  it("lists joined projects and shares tasks, assignees and calculated progress", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T12:00:00+09:00") });
+    fixture.state.projects.get(projectId).created_at = new Date();
     await join();
     const listed = await (await fixture.request("/projects", { cookie: member.cookie })).text();
     assert.ok(listed.includes("팀 협업 확인") && listed.includes("참여 중"));

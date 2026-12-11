@@ -1,11 +1,16 @@
-<%- include('../partials/header', {
-  publicBodyClass: 'min-vh-100',
-  headerAction: {
-    label: '로그인',
-    href: '/login',
-  },
-}) %>
+<% if (currentUser) { %>
+  <% const activePage = isOwnProfile ? 'profile' : ''; %>
+  <%- include('../partials/header', { activePage }) %>
+<% } else { %>
+  <%- include('../partials/header', {
+    publicBodyClass: 'min-vh-100',
+    headerAction: {
+      label: '로그인',
+      href: '/login',
+    },
+  }) %>
   <main class="container py-7 flex-grow-1">
+<% } %>
     <div class="row justify-content-center">
       <div class="col-12 md:col-10 lg:col-8 xl:col-7">
         <section class="card" aria-label="프로필 소개">
@@ -37,6 +42,9 @@
         </section>
       </div>
     </div>
+<% if (currentUser) { %>
+  <%- include('../partials/footer') %>
+<% } else { %>
   </main>
   <footer class="border-top py-4">
     <div class="container small fg-secondary">Project: KU</div>
@@ -44,3 +52,4 @@
   <script type="module" src="/js/profile_avatar.js"></script>
 </body>
 </html>
+<% } %>

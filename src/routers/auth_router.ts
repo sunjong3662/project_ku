@@ -17,6 +17,7 @@ import {
 
 import {
   checkCsrfToken,
+  loadCurrentUser,
   requireLogin,
 } from "../middlewares/auth_middleware.js";
 
@@ -31,7 +32,7 @@ authRouter.post("/auth/github/logout", requireLogin, checkCsrfToken, logoutGithu
 
 authRouter.get("/profile", requireLogin, showProfilePage);
 authRouter.post("/profile", requireLogin, checkCsrfToken, saveProfile);
-authRouter.get("/profile/:id", showPublicProfile);
+authRouter.get("/profile/:id", loadCurrentUser, showPublicProfile);
 
 authRouter.get("/login", showLoginPage);
 authRouter.post("/logout", requireLogin, checkCsrfToken, logout);

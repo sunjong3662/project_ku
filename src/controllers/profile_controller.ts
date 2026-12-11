@@ -82,9 +82,13 @@ export async function showPublicProfile(req: Request, res: Response) {
   if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))
     return profileNotFound(res);
 
-  const user = await User.findById(id)
-    .select("name discord_id avatar display_name bio email")
-    .lean();
+  const viewer = res.locals.currentUser;
+  const isOwnProfile = viewer?._id.toString() === id.toLowerCase();
+  const user = isOwnProfile
+    ? viewer
+    : await User.findById(id)
+        .select("name discord_id avatar display_name bio email")
+        .lean();
 
   if (!user) return profileNotFound(res);
 
@@ -93,6 +97,7 @@ export async function showPublicProfile(req: Request, res: Response) {
   return res.render("profiles/public", {
     title: `${profile.name}의 프로필`,
     profile,
+    isOwnProfile,
   });
 
 }

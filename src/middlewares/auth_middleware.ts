@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import User from "../models/user_model.js";
 import { getDiscordAvatarUrl } from "../module/discord_module.js";
 
-export const requireLogin = async (
+export const loadCurrentUser = async (
   req: Request,
   res: Response,
   next: NextFunction,
@@ -14,7 +14,7 @@ export const requireLogin = async (
   if (!userId || !mongoose.isObjectIdOrHexString(userId)) {
     delete req.session.userId;
     delete req.session.csrfToken;
-    return res.redirect("/login");
+    return next();
   }
 
   try {
@@ -24,14 +24,7 @@ export const requireLogin = async (
 
     if (!user) {
       // DB에서 사라진 사용자의 세션도 종료합니다.
-      req.session.destroy((err) => {
-        if (err) {
-          return next(err);
-        }
-        res.redirect("/login");
-      });
-
-      return;
+      return req.session.destroy(next);
     }
 
     // 다른 사이트에서 보낸 폼 요청과 구분하기 위한 값입니다.
@@ -53,6 +46,13 @@ export const requireLogin = async (
     next(err);
   }
 };
+
+function redirectGuest(req: Request, res: Response, next: NextFunction) {
+  if (!res.locals.currentUser) return res.redirect("/login");
+  next();
+}
+
+export const requireLogin = [loadCurrentUser, redirectGuest];
 
 export const checkCsrfToken = (
   req: Request,

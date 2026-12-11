@@ -236,23 +236,41 @@ describe("Public profiles", { concurrency: false }, () => {
   });
 
   it(
-    "shows the current page in the workspace and public header breadcrumbs",
+    "keeps the signed-in viewer's navigation across profile pages",
     async () => {
       const auth = await authenticated();
 
-      for (const [path, label] of [
-        ["/profile", "내 프로필"],
-        [`/profile/${owner}`, "Discord owner의 프로필"],
+      for (const [path, label, heading] of [
+        ["/profile", "내 프로필", "내 프로필"],
+        [`/profile/${owner}`, "Discord owner의 프로필", "Discord owner"],
+        [`/profile/${other}`, "Other user의 프로필", "Other user"],
       ]) {
         const response = await request(path, { cookie: auth.cookie });
 
         assert.equal(response.status, 200);
 
         const html = await response.text();
-        const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+        const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1];
+        const sidebar = html.match(/<aside\b[^>]*>(.*?)<\/aside>/s)?.[1];
+        const logoutPattern =
+          /<form\b[^>]*action="\/logout"[^>]*>(.*?)<\/form>/s;
+
+        const logout = header?.match(logoutPattern)?.[1];
+        const profileLinkPattern = /<a\b[^>]*href="\/profile"[^>]*>/;
+        const profileLink = sidebar?.match(profileLinkPattern)?.[0];
         const navPattern = /<nav aria-label="현재 위치"[^>]*>([\s\S]*?)<\/nav>/;
         const trail = header?.match(navPattern)?.[1];
 
+        assert.ok(header && profileLink && logout, path);
+        assert.match(header, /aria-label="Discord owner님 메뉴"/);
+        assert.doesNotMatch(header, /href="\/login"/);
+        assert.ok(logout.includes(`name="_csrf" value="${auth.csrf}"`));
+        assert.equal(
+          profileLink.includes('aria-current="page"'),
+          path !== `/profile/${other}`,
+        );
+
+        assert.match(html, new RegExp(`<h1\\b[^>]*>\\s*${heading}\\s*</h1>`));
         assert.ok(trail, path);
 
         const currentPages = [
@@ -267,6 +285,15 @@ describe("Public profiles", { concurrency: false }, () => {
       }
     },
   );
+
+  it("offers login to a guest visiting a public profile", async () => {
+    const response = await request(`/profile/${owner}`);
+    const html = await response.text();
+
+    assert.equal(response.status, 200);
+    assert.match(html, /<a\b[^>]*href="\/login"[^>]*>\s*로그인\s*<\/a>/);
+    assert.doesNotMatch(html, /id="accountMenuButton"|action="\/logout"/);
+  });
 
   it("updates only the session owner's supported fields", async () => {
     const auth = await authenticated();

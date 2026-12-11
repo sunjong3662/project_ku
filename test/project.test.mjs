@@ -468,6 +468,7 @@ describe("Project CRUD", { concurrency: false }, () => {
         ["GET", "/project"],
         ["GET", `/project/${id}`],
         ["GET", `/project/${id}/edit`],
+        ["GET", `/project/${id}/github`],
         ["POST", "/project"],
         ["PUT", `/project/${id}`],
         ["DELETE", `/project/${id}`],
@@ -1480,6 +1481,40 @@ describe("Project CRUD", { concurrency: false }, () => {
     },
   );
 
+  it("opens the linked GitHub repository for project members", async () => {
+    const cookie = await login(userA);
+    const otherCookie = await login(userB);
+    const project = seed();
+    const path = `/project/${project._id}`;
+    const link = path + "/github";
+
+    for (const page of ["/projects", path]) {
+      const response = await request(page, { cookie });
+      assert.equal(response.status, 200);
+      assert.ok((await response.text()).includes(`href="${link}"`));
+    }
+
+    const outside = await request(link, { cookie: otherCookie });
+    assert.equal(outside.status, 404);
+    assert.equal(outside.headers.get("location"), null);
+
+    project.members = [new mongoose.Types.ObjectId(userB)];
+    for (const sessionCookie of [cookie, otherCookie]) {
+      const response = await request(link, { cookie: sessionCookie });
+      assert.equal(response.status, 302);
+      assert.equal(
+        response.headers.get("location"),
+        "https://github.com/example/project",
+      );
+
+    }
+
+    project.git_repo = "";
+    const unlinked = await request(link, { cookie });
+    assert.equal(unlinked.status, 404);
+    assert.equal(unlinked.headers.get("location"), null);
+  });
+
   it("reads valid repository URLs from legacy projects", () => {
     for (const url of [
       "http://github.com/owner/repo",
@@ -1554,6 +1589,16 @@ describe("Project CRUD", { concurrency: false }, () => {
       const project = seed();
       delete project.git_repo;
       project.git_repo_url = "https://github.com/example/project.git";
+      const redirect = await request(`/project/${project._id}/github`, {
+        cookie: auth.cookie,
+      });
+
+      assert.equal(redirect.status, 302);
+      assert.equal(
+        redirect.headers.get("location"),
+        "https://github.com/example/project",
+      );
+
       const html = await (
         await request(`/project/${project._id}/edit`, { cookie: auth.cookie })
       ).text();

@@ -12,6 +12,7 @@ import {
   editProject,
   updateProject,
   deleteProject,
+  redirectToProjectRepository,
   getProjectCommits,
 } from "../controllers/project_controller.js";
 
@@ -31,6 +32,7 @@ projectRouter
   .put(updateProject)
   .delete(deleteProject);
 
+projectRouter.get("/project/:id/github", redirectToProjectRepository);
 projectRouter.get("/project/:id/commits", getProjectCommits);
 
 projectRouter.use(collaborationRouter);

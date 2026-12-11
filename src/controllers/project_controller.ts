@@ -510,6 +510,26 @@ export async function deleteProject(req: Request, res: Response) {
   return res.redirect(303, "/projects?deleted=1");
 }
 
+/**
+ * @route GET /project/:id/github
+ * @description Redirect to the project's GitHub repository.
+ */
+export async function redirectToProjectRepository(req: Request, res: Response) {
+  const project = await findAccessibleProject(req);
+  if (!project) return projectNotFound(res);
+
+  const repository = projectRepository(project);
+  if (!repository) {
+    return res.status(404).render("error", {
+      title: "GitHub 저장소를 찾을 수 없습니다",
+      statusCode: 404,
+      message: "이 프로젝트에 연결된 GitHub 저장소가 없습니다.",
+    });
+
+  }
+  return res.redirect(302, `https://github.com/${repository}`);
+}
+
 export async function getProjectCommits(req: Request, res: Response) {
   const project = await findAccessibleProject(req);
   if (!project) return res.sendStatus(404);

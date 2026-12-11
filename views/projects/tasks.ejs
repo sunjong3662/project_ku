@@ -28,11 +28,18 @@
 <div class="d-grid gap-5 md:gap-7">
   <% for (const [week, tasks] of taskGroups) { %>
   <section class="card overflow-hidden">
-    <div class="card-header px-5 md:px-7 flex-row align-items-center gap-3">
-      <h2 class="h5 mb-0">
-        <%= week == null ? '주차 미지정' : week + '주차' %>
-      </h2>
-      <span class="fg-secondary fs-sm"><%= tasks.length %>개</span>
+    <div class="card-header flex-row flex-wrap align-items-center
+      justify-content-between gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <h2 class="h5 mb-0">
+          <%= week == null ? '주차 미지정' : week + '주차' %>
+        </h2>
+        <span class="fg-secondary fs-sm"><%= tasks.length %>개</span>
+      </div>
+      <% if (week != null) { %>
+      <a class="fs-sm" href="/project/<%= project_id %>/task?week=<%= week %>"
+        aria-label="<%= week %>주차 작업 생성">작업 생성</a>
+      <% } %>
     </div>
     <%- include('../partials/task_list', { tasks }) %>
   </section>

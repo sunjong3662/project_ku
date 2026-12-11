@@ -419,6 +419,7 @@ describe("Task HTTP routes", () => {
 
   it("lists weeks in ascending order with unassigned tasks last", async () => {
     const cookie = await login(alice);
+    project.total_weeks = 10;
     const url = `/project/${projectId}/tasks`;
     const empty = await request(url, { cookie });
 
@@ -482,6 +483,30 @@ describe("Task HTTP routes", () => {
 
       assert.ok(heading?.includes(title), title);
 
+      const createLink = section.match(
+        /<a\b[^>]*href="([^"]+\/task\?week=[^"]+)"[^>]*>([\s\S]*?)<\/a>/,
+      );
+
+      const week = rows[0].scrum_week;
+      if (week == null) {
+        assert.equal(createLink, null);
+      } else {
+        const expectedPath = `/project/${projectId}/task?week=${week}`;
+
+        assert.equal(createLink?.[1], expectedPath);
+        assert.match(createLink[2], /작업 생성/);
+        const create = await request(createLink[1], { cookie });
+        const form = await create.text();
+        const selected = /<option\b[^>]*value="(\d+)"[^>]*\sselected\b/g;
+
+        assert.equal(create.status, 200);
+        assert.deepEqual(
+          [...form.matchAll(selected)].map((match) => match[1]),
+          [String(week)],
+        );
+
+      }
+
       const links = [...section.matchAll(/href="\/task\/([^"]+)"/g)];
 
       assert.deepEqual(
@@ -491,6 +516,31 @@ describe("Task HTTP routes", () => {
 
     }
   });
+
+  it(
+    "opens creation at the current week and rejects invalid week links",
+    async (t) => {
+      const cookie = await login(alice);
+      const path = `/project/${projectId}/task`;
+      project.total_weeks = 3;
+      project.created_at = new Date("2026-12-01T09:00:00+09:00");
+      t.mock.timers.enable({
+        apis: ["Date"],
+        now: Date.parse("2026-12-09T12:00:00+09:00"),
+      });
+
+      const page = await request(path, { cookie });
+
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /<option\b[^>]*value="2"\s+selected\b/);
+
+      for (const query of ["week=0", "week=4", "week=1&week=2"]) {
+        const response = await request(`${path}?${query}`, { cookie });
+
+        assert.equal(response.status, 400, query);
+      }
+    },
+  );
 
   it("requires CSRF on every task write", async () => {
     const cookie = await login(alice);

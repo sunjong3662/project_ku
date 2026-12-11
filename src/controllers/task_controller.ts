@@ -132,6 +132,14 @@ function projectCreatedAt(project: InstanceType<typeof Project>) {
   return new mongoose.Types.ObjectId(project._id).getTimestamp();
 }
 
+function readTaskWeek(value: unknown, totalWeeks: number) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  if (!/^\d+$/.test(String(value))) return null;
+
+  const week = Number(value);
+  return week >= 1 && week <= totalWeeks ? week : null;
+}
+
 /**
  * @route GET /project/:id/task
  * @description Show the task creation form.
@@ -140,15 +148,21 @@ export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
   const project = res.locals.project;
   const totalWeeks = project.total_weeks ?? maxProjectWeeks;
   const currentWeek = currentProjectWeek(projectCreatedAt(project), new Date());
+  const selectedWeek = req.query.week === undefined
+    ? Math.min(currentWeek, totalWeeks)
+    : readTaskWeek(req.query.week, totalWeeks);
+
+  if (selectedWeek === null) {
+    return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
+  }
 
   return res.render("tasks/create", {
     title: "작업 생성",
     project_id: req.params.id,
     totalWeeks,
-    selectedWeek: Math.min(currentWeek, totalWeeks),
+    selectedWeek,
     people: await projectPeople(project, res.locals.currentUser),
   });
-
 }
 
 /**
@@ -157,18 +171,14 @@ export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
  */
 export async function createTask(req: TaskRequest, res: TaskResponse) {
   const title = readTitle(req.body?.title);
-  const input = req.body?.scrum_week;
-  const rawWeek = typeof input === "string" || typeof input === "number"
-    ? String(input) : "";
-
-  const week = /^\d+$/.test(rawWeek) ? Number(rawWeek) : 0;
   const totalWeeks = res.locals.project.total_weeks ?? maxProjectWeeks;
+  const week = readTaskWeek(req.body?.scrum_week, totalWeeks);
   const assignee = readAssignee(req.body?.assignee_id, res.locals.project);
 
   if (!title || assignee === false) {
     return invalidForm(res, "작업명(최대 100자)과 담당자를 확인해주세요.");
   }
-  if (week < 1 || week > totalWeeks) {
+  if (week === null) {
     return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
   }
 

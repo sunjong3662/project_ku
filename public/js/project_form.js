@@ -106,7 +106,6 @@ if (fields) {
       if (type === "number") input.inputMode = "decimal";
     }
     input.value = value;
-    // 날짜 입력이 잘못된 기존 값을 지우지 않도록 원문을 그대로 남깁니다.
     if (input.value !== value) {
       input.type = "text";
       input.value = value;

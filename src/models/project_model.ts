@@ -25,7 +25,6 @@ type ProjectData = {
   updated_at: Date;
 };
 
-// 이전 버전의 HTTPS 주소도 새 폼의 owner/repo 값으로 읽는다.
 function repositoryFromUrl(value: string) {
   const path = /^https:\/\/github\.com\/([^/?#]+\/[^/?#]+)\/?$/i.exec(
     value,

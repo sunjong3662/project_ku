@@ -107,7 +107,6 @@ export async function getTasks(req: TaskRequest, res: TaskResponse) {
     (task) => task.scrum_week ?? null,
   );
 
-  // MongoDB 오름차순 정렬에서 맨 앞에 오는 미지정 그룹은 마지막에 표시한다.
   const unassigned = taskGroups.get(null);
 
   if (unassigned) {
@@ -193,7 +192,6 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   }
 
   const projectId = res.locals.project._id;
-  // 프로젝트 삭제와 생성이 경합해도 부모 없는 작업이 남지 않게 합니다.
   const created = await Project.db.transaction(async (session) => {
     const project = await lockProject(projectId, req.session.userId!, session);
     if (
@@ -870,7 +868,6 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
   };
 
   async function deleteFromWeek(session: mongoose.ClientSession) {
-    // 같은 프로젝트의 삭제를 직렬화한 뒤 주차에 남을 작업을 확인한다.
     const project = await lockProject(projectId, req.session.userId!, session);
 
     if (!project) return null;

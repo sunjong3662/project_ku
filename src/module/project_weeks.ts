@@ -19,7 +19,6 @@ export function currentProjectWeek(createdAt: Date, now: Date) {
 }
 
 export function parseWeekPlan(raw: unknown) {
-  // 개행으로 구분한 기존 폼과 제목마다 같은 이름을 쓰는 폼을 함께 받는다.
   const entries: unknown[] =
     typeof raw === "string"
       ? raw.split(/\r\n|[\r\n]/)

@@ -143,7 +143,6 @@ async function withLegacyPhoto(
   legacyUrl?: string | null,
   read?: (file: FileHandle, type: string, size: number) => Promise<void>,
 ) {
-  // 이전 업로더가 발급한 이름만 열고 원래 파일명이나 확장자는 신뢰하지 않습니다.
   const name = /^\/uploads\/([a-f0-9]{10}\.[a-z0-9]+)$/i.exec(
     legacyUrl ?? "",
   )?.[1];
@@ -180,7 +179,6 @@ export async function hasTaskPhoto(
   legacyUrl?: string | null,
 ) {
   if (photo?.data) return Boolean(photoType(photo.data));
-  // 일반 작업 조회에서는 바이트를 제외하므로 업로드 시 확인한 형식을 사용한다.
   const types = ["image/png", "image/jpeg", "image/gif", "image/webp"];
   return types.includes(photo?.contentType ?? "") || withLegacyPhoto(legacyUrl);
 }

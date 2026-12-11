@@ -291,7 +291,6 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
   const errors: Record<string, string> = {};
   const fields = Object.keys(body).filter((key) => key.startsWith("weekPlan"));
 
-  // 기간이 잘못되어도 이미 입력한 유효한 주차의 제목은 다시 표시한다.
   let visibleWeeks = validCount ? count : 1;
 
   for (const field of fields) {
@@ -500,7 +499,6 @@ export async function deleteProject(req: Request, res: Response) {
     if (!project) return false;
     const related = { project_id: project._id };
     await Task.deleteMany(related, { session });
-    // 이전 버전에서 저장한 보고 기록도 이 프로젝트를 삭제할 때 함께 정리한다.
     await Project.db.collection("scrums").deleteMany(related, { session });
     await Project.db.collection("scrumweeks").deleteMany(related, { session });
     return true;

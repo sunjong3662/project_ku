@@ -74,7 +74,6 @@ export async function projectPeople(
   return people;
 }
 
-// 삭제·탈퇴와 쓰기가 겹칠 때도 현재 구성원인지 트랜잭션 안에서 확인합니다.
 export function lockProject(
   projectId: mongoose.Types.ObjectId | string,
   userId: string,

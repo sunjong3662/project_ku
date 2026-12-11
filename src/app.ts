@@ -32,7 +32,6 @@ app.use(
   express.static(path.join(rootPath, "node_modules/bootstrap/dist")),
 );
 
-// 스크린샷과 첨부 파일은 프로젝트 참여 상태를 확인하는 라우트에서 제공한다.
 for (const dir of ["css", "images", "js", "vendor"]) {
   app.use(`/${dir}`, express.static(path.join(rootPath, "public", dir)));
 }
@@ -62,7 +61,6 @@ app.use(methodOverride("_method"));
   await Project.init();
   await Task.init();
 
-  // 로그인 세션도 현재 연결한 DB에 저장합니다.
   app.use(
     session({
       name: process.env.SESSION_COOKIE_NAME || "projectku.sid",

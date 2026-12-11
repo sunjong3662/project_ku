@@ -22,7 +22,6 @@ import {
 
 export const collaborationRouter = Router();
 
-// /project 아래 요청은 부모 projectRouter의 로그인·CSRF 검사를 먼저 거칩니다.
 collaborationRouter.get(
   "/project/:id/members",
   requireProjectMember,

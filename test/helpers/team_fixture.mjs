@@ -19,7 +19,6 @@ export const memberId = "507f1f77bcf86cd799439012";
 export const outsiderId = "507f1f77bcf86cd799439013";
 export const projectId = "507f1f77bcf86cd799439021";
 
-// 협업 테스트의 완료 요청에도 저장된 스크린샷과 파일 증빙을 준비합니다.
 export function attachCompletionEvidence(task) {
   task.photo = {
     contentType: "image/gif",

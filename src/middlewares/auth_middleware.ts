@@ -23,15 +23,12 @@ export const loadCurrentUser = async (
       .lean();
 
     if (!user) {
-      // DB에서 사라진 사용자의 세션도 종료합니다.
       return req.session.destroy(next);
     }
 
-    // 다른 사이트에서 보낸 폼 요청과 구분하기 위한 값입니다.
     if (!req.session.csrfToken) {
       req.session.csrfToken = randomBytes(32).toString("hex");
     }
-    // EJS에서 공통으로 사용할 사용자 정보입니다.
     res.locals.currentUser = {
       ...user,
       name: user.display_name || user.name,

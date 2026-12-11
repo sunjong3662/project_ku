@@ -56,7 +56,6 @@ export function projectFieldInputs(
 
 }
 
-// Mixed 값을 쓰더라도 이름·자료형·값의 조합은 저장 전에 검사합니다.
 export function validProjectFieldValue(type: string, value: unknown) {
   if (!Object.hasOwn(projectFieldTypes, type)) return false;
   if (value === null) return true;

@@ -28,10 +28,8 @@ if (branch) {
     focusTarget.focus({ preventScroll: true });
   });
 
-  // JavaScript 없이도 같은 GET 폼으로 완료 자료 화면을 다시 열 수 있다.
   loadButton.hidden = error.hidden;
   function scheduleCommitQuery() {
-    // 선택 메뉴가 닫히고 버튼으로 포커스가 돌아온 다음 조회한다.
     queueMicrotask(() => branchForm.requestSubmit());
   }
 

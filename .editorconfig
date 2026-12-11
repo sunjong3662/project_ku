@@ -1,6 +1,0 @@
-root = true
-
-[*.{ts,js,mjs,ejs,css,json,jsonc,yml,yaml}]
-indent_style = space
-indent_size = 2
-tab_width = 2

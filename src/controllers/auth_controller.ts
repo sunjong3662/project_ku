@@ -61,7 +61,10 @@ function regenerateSession(req: Request) {
 
 }
 
-// [GET] /auth/discord
+/**
+ * @route GET /auth/discord
+ * @description Start Discord sign-in.
+ */
 export const discordLogin = async (req: Request, res: Response) => {
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
@@ -92,7 +95,10 @@ export const discordLogin = async (req: Request, res: Response) => {
   }
 };
 
-// [GET] /auth/discord/callback
+/**
+ * @route GET /auth/discord/callback
+ * @description Complete Discord sign-in.
+ */
 export const discordCallback = async (req: Request, res: Response) => {
   // 1. 로그인 요청 확인
   const code = req.query.code;
@@ -292,7 +298,10 @@ export const discordCallback = async (req: Request, res: Response) => {
   }
 };
 
-// [POST] /logout
+/**
+ * @route POST /logout
+ * @description End the current session.
+ */
 export const logout = (req: Request, res: Response) => {
   req.session.destroy((err) => {
     if (err) {
@@ -307,6 +316,10 @@ export const logout = (req: Request, res: Response) => {
 
 };
 
+/**
+ * @route POST /auth/github
+ * @description Start linking a GitHub account.
+ */
 export async function githubLogin(req: Request, res: Response) {
   const clientId = process.env.GITHUB_CLIENT_ID;
   const redirectUri = process.env.GITHUB_REDIRECT_URI;
@@ -345,6 +358,10 @@ export async function githubLogin(req: Request, res: Response) {
 
 }
 
+/**
+ * @route GET /auth/github/callback
+ * @description Finish linking the GitHub account.
+ */
 export async function githubCallback(req: Request, res: Response) {
   const flow = req.session.githubOAuth;
   const { code, state } = req.query;
@@ -433,6 +450,10 @@ export async function githubCallback(req: Request, res: Response) {
   return res.redirect(303, "/profile?github=1");
 }
 
+/**
+ * @route POST /auth/github/logout
+ * @description Disconnect the GitHub account.
+ */
 export async function logoutGithub(req: Request, res: Response) {
   delete req.session.githubAccessToken;
   delete req.session.githubHasRepoScope;

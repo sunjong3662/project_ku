@@ -33,6 +33,11 @@ async function findInvite(token: unknown) {
 
 }
 
+/**
+ * @route GET /invite/:token
+ * @route POST /invite/:token
+ * @description Remember the invite for use after sign-in.
+ */
 export function rememberInvite(
   req: Request,
   res: Response,
@@ -44,6 +49,10 @@ export function rememberInvite(
   next();
 }
 
+/**
+ * @route GET /project/:id/members
+ * @description List project members.
+ */
 export async function showMembers(req: Request, res: Response) {
   const project = res.locals.project;
   const isOwner = isProjectOwner(project, req.session.userId);
@@ -89,6 +98,10 @@ export async function showMembers(req: Request, res: Response) {
 
 }
 
+/**
+ * @route POST /project/:id/invite
+ * @description Generate a new invite link.
+ */
 export async function createInvite(req: Request, res: Response) {
   const token = randomBytes(24).toString("base64url");
   const updated = await Project.findOneAndUpdate(
@@ -114,6 +127,10 @@ export async function createInvite(req: Request, res: Response) {
   return res.redirect(303, `/project/${updated._id}/members?invite=1`);
 }
 
+/**
+ * @route POST /project/:id/invite/revoke
+ * @description Revoke the current invite link.
+ */
 export async function revokeInvite(req: Request, res: Response) {
   const updated = await Project.findOneAndUpdate(
     {
@@ -136,6 +153,10 @@ export async function revokeInvite(req: Request, res: Response) {
   return res.redirect(303, `/project/${updated._id}/members?revoked=1`);
 }
 
+/**
+ * @route GET /invite/:token
+ * @description Show the project invitation.
+ */
 export async function showInvite(req: Request, res: Response) {
   const project = await findInvite(req.params.token);
   if (!project) return inviteNotFound(res);
@@ -150,6 +171,10 @@ export async function showInvite(req: Request, res: Response) {
 
 }
 
+/**
+ * @route POST /invite/:token
+ * @description Join the project using the invite.
+ */
 export async function acceptInvite(req: Request, res: Response) {
   const token = req.params.token;
   const project = await findInvite(token);
@@ -245,8 +270,16 @@ async function removePerson(req: Request, res: Response, self: boolean) {
 
 }
 
+/**
+ * @route POST /project/:id/members/:userId/remove
+ * @description Remove a project member.
+ */
 export const removeMember = (req: Request, res: Response) =>
   removePerson(req, res, false);
 
+/**
+ * @route POST /project/:id/leave
+ * @description Leave the project.
+ */
 export const leaveProject = (req: Request, res: Response) =>
   removePerson(req, res, true);

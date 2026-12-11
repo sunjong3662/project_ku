@@ -33,10 +33,18 @@ function renderProfile(
 
 }
 
+/**
+ * @route GET /profile
+ * @description Show the profile editor.
+ */
 export function showProfilePage(req: Request, res: Response) {
   return renderProfile(req, res);
 }
 
+/**
+ * @route POST /profile
+ * @description Save the display name and bio.
+ */
 export async function saveProfile(req: Request, res: Response) {
   const { values, errors } = readProfileForm(req.body || {});
 
@@ -79,6 +87,10 @@ function renderPublicProfile(
 
 }
 
+/**
+ * @route GET /u/:id
+ * @description Show a user's public profile.
+ */
 export async function showPublicProfile(req: Request, res: Response) {
   const id = req.params.id;
   if (typeof id !== "string" || !mongoose.isObjectIdOrHexString(id))
@@ -95,6 +107,10 @@ export async function showPublicProfile(req: Request, res: Response) {
   return renderPublicProfile(res, publicProfile(user), false);
 }
 
+/**
+ * @route GET /profile/preview
+ * @description Preview the user's saved profile.
+ */
 export function showProfilePreview(req: Request, res: Response) {
   return renderPublicProfile(res, publicProfile(res.locals.currentUser), true);
 }

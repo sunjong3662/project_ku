@@ -92,7 +92,7 @@
             <p class="mb-0 fg-secondary">저장소와 커밋을 프로젝트 작업에 연결합니다.</p>
           </div>
           <form method="post"
-            action="<%= github ? '/logout-github' : '/auth/github' %>">
+            action="<%= github ? '/auth/github/logout' : '/auth/github' %>">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit"
               class="btn-outline

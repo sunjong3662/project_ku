@@ -73,6 +73,10 @@ function readTitle(value: unknown) {
   return title && title.length <= 100 ? title : null;
 }
 
+/**
+ * @route GET /project/:id/tasks
+ * @description List project tasks by week.
+ */
 export async function getTasks(req: TaskRequest, res: TaskResponse) {
   const projectId = res.locals.project._id;
   const tasks = await Task.find({ project_id: projectId })
@@ -128,6 +132,10 @@ function projectCreatedAt(project: InstanceType<typeof Project>) {
   return new mongoose.Types.ObjectId(project._id).getTimestamp();
 }
 
+/**
+ * @route GET /project/:id/task
+ * @description Show the task creation form.
+ */
 export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
   const project = res.locals.project;
   const totalWeeks = project.total_weeks ?? maxProjectWeeks;
@@ -143,6 +151,10 @@ export async function createTaskPage(req: TaskRequest, res: TaskResponse) {
 
 }
 
+/**
+ * @route POST /project/:id/task
+ * @description Add a task to the selected week.
+ */
 export async function createTask(req: TaskRequest, res: TaskResponse) {
   const title = readTitle(req.body?.title);
   const input = req.body?.scrum_week;
@@ -214,6 +226,10 @@ function savedCommitLabel(commit: string) {
   return sha ? commit.substring(0, 7) + commit.substring(sha.length) : commit;
 }
 
+/**
+ * @route GET /task/:id
+ * @description Show task details.
+ */
 export async function getTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const completion = taskCompletion(task);
@@ -240,6 +256,10 @@ export async function getTask(req: TaskRequest, res: TaskResponse) {
 
 }
 
+/**
+ * @route GET /task/:id/photo
+ * @description Serve the task screenshot.
+ */
 export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
   const task = await Task.findOne({
     _id: req.params.id,
@@ -250,6 +270,10 @@ export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
   return sendTaskPhoto(res, task.photo, task.photo_url);
 }
 
+/**
+ * @route GET /task/:id/attachment
+ * @description Download the task attachment.
+ */
 export async function getTaskAttachment(req: TaskRequest, res: TaskResponse) {
   const task = await Task.findOne({
     _id: req.params.id,
@@ -286,6 +310,10 @@ function readEditedDeadline(input: unknown, stored: Date) {
   return date;
 }
 
+/**
+ * @route GET /task/:id/edit
+ * @description Show the task edit form.
+ */
 export async function getEditPage(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const people = await projectPeople(
@@ -302,6 +330,10 @@ export async function getEditPage(req: TaskRequest, res: TaskResponse) {
 
 }
 
+/**
+ * @route GET /task/:id/complete
+ * @description Show the completion form or its commit options.
+ */
 export async function getCompletePage(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const repo = projectRepository(res.locals.project);
@@ -525,6 +557,10 @@ async function persistTaskChange(
   return res.redirect(303, `/task/${task._id}`);
 }
 
+/**
+ * @route PUT /task/:id
+ * @description Update the task title, assignee, or deadline.
+ */
 export function editTask(req: TaskRequest, res: TaskResponse) {
   if (!acceptsTaskForm(req, res, ["title", "assignee_id", "deadline"])) return;
   const task = res.locals.task;
@@ -555,6 +591,10 @@ export function editTask(req: TaskRequest, res: TaskResponse) {
   return persistTaskChange(req, res, change);
 }
 
+/**
+ * @route POST /task/:id/reopen
+ * @description Reopen a completed task.
+ */
 export function reopenTask(req: TaskRequest, res: TaskResponse) {
   if (!acceptsTaskForm(req, res, [])) return;
   if (!res.locals.task.is_done) return conflict(res, "이미 미완료인 작업입니다.");
@@ -569,10 +609,18 @@ export function reopenTask(req: TaskRequest, res: TaskResponse) {
 
 }
 
+/**
+ * @route POST /task/:id/complete
+ * @description Save evidence and mark the task complete.
+ */
 export function completeTask(req: TaskRequest, res: TaskResponse) {
   return storeEvidence(req, res, true);
 }
 
+/**
+ * @route POST /task/:id/evidence
+ * @description Save the task memo and evidence.
+ */
 export function saveTaskEvidence(req: TaskRequest, res: TaskResponse) {
   return storeEvidence(req, res, false);
 }
@@ -708,6 +756,10 @@ async function storeEvidence(
   return persistTaskChange(req, res, change);
 }
 
+/**
+ * @route DELETE /task/:id
+ * @description Delete the task.
+ */
 export async function deleteTask(req: TaskRequest, res: TaskResponse) {
   const task = res.locals.task;
   const projectId = res.locals.project._id;

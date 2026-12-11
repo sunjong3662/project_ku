@@ -772,14 +772,14 @@ describe("OAuth authentication", { concurrency: false }, () => {
   it(
     "requires an authenticated, CSRF-protected GitHub link and unlink",
     async () => {
-      for (const path of ["/auth/github", "/logout-github"]) {
+      for (const path of ["/auth/github", "/auth/github/logout"]) {
         const anonymous = await request(path, { method: "POST" });
 
         assert.equal(anonymous.status, 302);
         assert.equal(anonymous.headers.get("location"), "/login");
       }
       const cookie = cookieFrom(await completeLogin(await beginLogin()));
-      for (const path of ["/auth/github", "/logout-github"]) {
+      for (const path of ["/auth/github", "/auth/github/logout"]) {
         assert.equal(
           (
             await request(path, {
@@ -877,7 +877,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
       assert.equal((await request(path, { cookie: first.cookie })).status, 400);
       assert.equal(providerCalls.length, 1);
 
-      const unlink = await request("/logout-github", {
+      const unlink = await request("/auth/github/logout", {
         method: "POST",
         cookie: first.cookie,
         headers: first.headers,

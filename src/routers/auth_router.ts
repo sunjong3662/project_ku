@@ -27,7 +27,7 @@ authRouter.get("/auth/discord/callback", discordCallback);
 
 authRouter.post("/auth/github", requireLogin, checkCsrfToken, githubLogin);
 authRouter.get("/auth/github/callback", requireLogin, githubCallback);
-authRouter.post("/logout-github", requireLogin, checkCsrfToken, logoutGithub);
+authRouter.post("/auth/github/logout", requireLogin, checkCsrfToken, logoutGithub);
 
 authRouter.get("/profile", requireLogin, showProfilePage);
 authRouter.post("/profile", requireLogin, checkCsrfToken, saveProfile);

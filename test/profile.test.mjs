@@ -320,7 +320,7 @@ describe("Public profiles", { concurrency: false }, () => {
       "private-email@example.test",
       "discord_id",
       "githubAccessToken",
-      "/logout-github",
+      "/auth/github/logout",
       "/task/",
     ]) {
       assert.ok(!html.includes(hidden), hidden);

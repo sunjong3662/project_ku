@@ -17,7 +17,6 @@ export function projectAccessFilter(
     ...(projectId ? { _id: projectId } : {}),
     $or: [{ owner_id: userId }, { members: userId }],
   };
-
 }
 
 export function isProjectOwner(project: TeamProject, userId: unknown) {
@@ -31,7 +30,6 @@ export function projectMemberIds(project: TeamProject) {
       ...(project.members || []).map(String),
     ]),
   ];
-
 }
 
 export async function projectPeople(
@@ -52,8 +50,8 @@ export async function projectPeople(
         owner: true,
       },
     ];
-
   }
+
   const users = await User.find({ _id: { $in: ids } })
     .select("name display_name discord_id avatar")
     .lean();
@@ -69,8 +67,8 @@ export async function projectPeople(
       avatarUrl: getDiscordAvatarUrl(user.discord_id, user.avatar),
       owner: id === String(project.owner_id),
     });
-
   }
+
   return people;
 }
 
@@ -84,5 +82,4 @@ export function lockProject(
     { $inc: { __v: 1 } },
     { session },
   );
-
 }

@@ -93,7 +93,6 @@ export function setupTaskPlan(editor) {
   draft.form.addEventListener("submit", () => {
     if (!draft.matches(":disabled")) addDraft();
   });
-
 }
 
 document.querySelectorAll("[data-task-plan]").forEach(setupTaskPlan);

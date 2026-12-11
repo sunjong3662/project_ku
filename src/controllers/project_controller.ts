@@ -59,12 +59,14 @@ function readProjectForm(
   ) {
     errors.title = "프로젝트명은 1자 이상 100자 이하로 입력해주세요.";
   }
+
   if (
     (body.description !== undefined && typeof body.description !== "string") ||
     values.description.length > 2000
   ) {
     errors.description = "프로젝트 설명은 2000자 이하의 글로 입력해주세요.";
   }
+
   if (
     (input !== undefined && typeof input !== "string") ||
     (values.git_repo && !isGitHubRepository(values.git_repo))
@@ -82,7 +84,6 @@ function readProjectForm(
       custom_fields: custom.fields,
     },
   };
-
 }
 
 function projectNotFound(res: Response) {
@@ -91,7 +92,6 @@ function projectNotFound(res: Response) {
     statusCode: 404,
     message: "프로젝트가 없거나 접근할 수 없습니다.",
   });
-
 }
 
 function ownerFilter(req: Request) {
@@ -103,7 +103,6 @@ function ownerFilter(req: Request) {
     _id: id,
     owner_id: req.session.userId!,
   };
-
 }
 
 async function findOwnedProject(req: Request) {
@@ -140,6 +139,7 @@ async function renderForm(
     if (!(err instanceof GitHubApiError)) throw err;
     repoNotice = "GitHub 저장소 목록을 불러오지 못했습니다.";
   }
+
   const error = Object.keys(errors).length > 0;
   return res.status(error ? 400 : 200).render("projects/form", {
     title: project ? "프로젝트 수정" : "새 프로젝트",
@@ -154,7 +154,6 @@ async function renderForm(
     fieldTypes: projectFieldTypes,
     fieldLimits: projectFieldLimits,
   });
-
 }
 
 export async function getProjects(req: Request, res: Response) {
@@ -237,6 +236,7 @@ export async function getProjects(req: Request, res: Response) {
       if (task.is_done) count.completed++;
       counts.set(id, count);
     }
+
     for (const project of pageProjects) {
       const count = counts.get(String(project._id));
       if (!count) continue;
@@ -245,9 +245,9 @@ export async function getProjects(req: Request, res: Response) {
         completed: count.completed,
         percent: Math.round((count.completed / count.total) * 100),
       };
-
     }
   }
+
   let notice = "";
   if (req.query.deleted === "1") notice = "프로젝트를 삭제했습니다.";
   else if (req.query.left === "1") notice = "프로젝트에서 나왔습니다.";
@@ -264,7 +264,6 @@ export async function getProjects(req: Request, res: Response) {
     resultCount: filtered.length,
     notice,
   });
-
 }
 
 export function newProject(req: Request, res: Response) {
@@ -276,7 +275,6 @@ export function newProject(req: Request, res: Response) {
     totalWeeks: "1",
     weekPlans: [[]],
   });
-
 }
 
 function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
@@ -304,7 +302,6 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
     ) {
       if (!preparing)
         errors.totalWeeks = "선택한 기간 안의 주차만 등록해주세요.";
-
     } else if (!validCount) {
       visibleWeeks = Math.max(visibleWeeks, week);
     }
@@ -328,7 +325,6 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
     weekPlans,
     errors,
   };
-
 }
 
 export async function createProject(req: Request, res: Response) {
@@ -355,7 +351,6 @@ export async function createProject(req: Request, res: Response) {
       },
       formErrors,
     );
-
   }
 
   const createdAt = new Date();
@@ -413,7 +408,6 @@ export async function getProject(req: Request, res: Response) {
       if (task.scrum_week != null) return task.scrum_week === weekNumber;
       return task.deadline >= start && task.deadline < end;
     });
-
   }
 
   let notice = "";
@@ -435,7 +429,6 @@ export async function getProject(req: Request, res: Response) {
     isOwner: isProjectOwner(project, req.session.userId),
     notice,
   });
-
 }
 
 export async function editProject(req: Request, res: Response) {
@@ -446,7 +439,6 @@ export async function editProject(req: Request, res: Response) {
     git_repo: projectRepository(project),
     custom_fields: projectFieldInputs(project.custom_fields || []),
   });
-
 }
 
 export async function updateProject(req: Request, res: Response) {
@@ -523,8 +515,8 @@ export async function redirectToProjectRepository(req: Request, res: Response) {
       statusCode: 404,
       message: "이 프로젝트에 연결된 GitHub 저장소가 없습니다.",
     });
-
   }
+
   return res.redirect(302, `https://github.com/${repository}`);
 }
 
@@ -535,6 +527,7 @@ export async function getProjectCommits(req: Request, res: Response) {
   if (typeof branch !== "string" || !branch.trim() || branch.length > 255) {
     return res.status(400).json({ error: "브랜치를 확인해주세요." });
   }
+
   try {
     return res.json(await getCommits(req, projectRepository(project), branch));
   } catch (err) {

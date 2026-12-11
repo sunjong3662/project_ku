@@ -191,7 +191,6 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
           ).status,
           200,
         );
-
       }
 
       assert.equal(
@@ -224,7 +223,6 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
         project.custom_fields.map((field) => field.value),
         [0, false],
       );
-
     },
   );
 
@@ -273,6 +271,7 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
 
       assert.equal(invalid.status, 400, String(week));
     }
+
     assert.equal(fixture.state.tasks.size, before);
 
     const added = await post(url, member, {
@@ -333,7 +332,6 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       (await fixture.request(projectPath, { cookie: member.cookie })).status,
       404,
     );
-
   });
 
   it("preserves a task moved to another week during deletion", async (t) => {
@@ -345,6 +343,7 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
 
       assert.equal(created.status, 303);
     }
+
     const [task] = fixture.state.tasks.values();
     const path = `/task/${task._id}`;
     const findTask = Task.findById.bind(Task);
@@ -363,5 +362,4 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
     assert.equal(fixture.state.tasks.get(String(task._id)).scrum_week, 2);
     assert.equal(fixture.state.tasks.size, 2);
   });
-
 });

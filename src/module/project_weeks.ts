@@ -49,7 +49,6 @@ export function parseWeekPlan(raw: unknown) {
     titles,
     error,
   };
-
 }
 
 export async function createWeeklyTasks(
@@ -67,12 +66,10 @@ export async function createWeeklyTasks(
       title,
       deadline,
     }));
-
   });
 
   await Task.insertMany(tasks, {
     session,
     ordered: true,
   });
-
 }

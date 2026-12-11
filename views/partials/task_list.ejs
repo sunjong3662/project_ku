@@ -1,10 +1,10 @@
 <%
   const listEmptyMessage = typeof emptyMessage === 'string'
     ? emptyMessage : '아직 등록된 작업이 없습니다.';
+
   const dateOptions = { timeZone: 'Asia/Seoul' };
   const completedTitleClasses =
     'fg-secondary fg-opacity-90 text-decoration-line-through';
-
 %>
 <% if (!tasks.length) { %>
   <p class="mb-0 p-5 fg-secondary"><%= listEmptyMessage %></p>

@@ -37,12 +37,14 @@ async function invite() {
   assert.ok(link);
   return link;
 }
+
 async function join(auth = member) {
   const link = await invite();
 
   assert.equal((await post(link, auth)).status, 303);
   return link;
 }
+
 async function createTask(auth = member, assignee = memberId) {
   const response = await post(path + "/task", auth, {
     title: "팀 작업",
@@ -53,6 +55,7 @@ async function createTask(auth = member, assignee = memberId) {
   assert.equal(response.status, 303);
   return [...fixture.state.tasks.values()].at(-1);
 }
+
 describe("Team collaboration", { concurrency: false }, () => {
   beforeEach(async () => {
     fixture = await startTeamFixture();
@@ -83,6 +86,7 @@ describe("Team collaboration", { concurrency: false }, () => {
 
       assert.equal(detail.status, 200, url);
     }
+
     assert.equal(fixture.state.writes.length, writesBefore);
   });
 
@@ -186,6 +190,7 @@ describe("Team collaboration", { concurrency: false }, () => {
           const label = html.match(profileLink)?.[1];
           assert.equal(label?.replace(/<[^>]+>/g, "").trim(), name);
         }
+
         const revokeAction = `action="${path}/invite?_method=DELETE"`;
 
         assert.equal(html.includes(revokeAction), viewer === owner);
@@ -311,6 +316,7 @@ describe("Team collaboration", { concurrency: false }, () => {
         assert.match(html, /role="progressbar"[^>]+aria-valuenow="100"/);
         assert.ok(html.includes("담당 테스트 참여자"));
       }
+
       for (const route of [
         `/task/${task._id}`,
         `/task/${task._id}/photo`,
@@ -320,7 +326,6 @@ describe("Team collaboration", { concurrency: false }, () => {
           (await fixture.request(route, { cookie: outsider.cookie })).status,
           404,
         );
-
       }
 
       assert.equal(
@@ -344,7 +349,6 @@ describe("Team collaboration", { concurrency: false }, () => {
           .status,
         404,
       );
-
     },
   );
 
@@ -478,7 +482,6 @@ describe("Team collaboration", { concurrency: false }, () => {
       (await fixture.request(path, { cookie: member.cookie })).status,
       404,
     );
-
   });
 
   it(
@@ -554,8 +557,6 @@ describe("Team collaboration", { concurrency: false }, () => {
           fixture.state.legacyScrums.size,
         0,
       );
-
     },
   );
-
 });

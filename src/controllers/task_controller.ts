@@ -123,7 +123,6 @@ export async function getTasks(req: TaskRequest, res: TaskResponse) {
     taskCompletion,
     notice: req.query.deleted === "1" ? "작업을 삭제했습니다." : "",
   });
-
 }
 
 function projectCreatedAt(project: InstanceType<typeof Project>) {
@@ -152,7 +151,6 @@ async function renderTaskForm(
     totalWeeks: project.total_weeks ?? maxProjectWeeks,
     people: await projectPeople(project, currentUser),
   });
-
 }
 
 /**
@@ -187,6 +185,7 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   if (!title || assignee === false) {
     return invalidForm(res, "작업명(최대 100자)과 담당자를 확인해주세요.");
   }
+
   if (week === null) {
     return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
   }
@@ -271,7 +270,6 @@ export async function getTask(req: TaskRequest, res: TaskResponse) {
     notice: "",
     deleteRestriction: canDelete ? "" : lastWeeklyTaskMessage,
   });
-
 }
 
 /**
@@ -359,6 +357,7 @@ async function renderCompletionPage(
       if (branch && !branches.some((item) => item.name === branch)) {
         return invalidForm(res, "저장소의 브랜치를 선택해주세요.");
       }
+
       if (branch) {
         const since = commitRange === "task" ? commitStart : undefined;
         commits = await getCommits(req, repo, branch, since);
@@ -369,6 +368,7 @@ async function renderCompletionPage(
       githubError = error.message;
     }
   }
+
   const usedShas =
     commits.length || task.commits?.length
       ? await otherTaskCommitShas(task.project_id, task._id)
@@ -424,7 +424,6 @@ async function renderCompletionPage(
     completedLate: taskCompletion(task)?.late ?? false,
     assigneeName,
   });
-
 }
 
 function readSelection(value: unknown): string[] | null {
@@ -449,7 +448,6 @@ function readAssignee(
     projectMemberIds(project).includes(value)
     ? value
     : false;
-
 }
 
 const changedMessage = "작업을 다시 열고 최신 내용에서 수정해주세요.";
@@ -460,7 +458,6 @@ function conflict(res: Response, message = changedMessage) {
     statusCode: 409,
     message,
   });
-
 }
 
 function acceptsTaskForm(
@@ -483,6 +480,7 @@ function acceptsTaskForm(
     conflict(res);
     return false;
   }
+
   return true;
 }
 
@@ -530,12 +528,13 @@ async function persistTaskChange(
         if (change.week > (project.total_weeks ?? maxProjectWeeks)) {
           throw new TaskEditConflict(changedMessage);
         }
+
         if (!(await canLeaveTaskWeek(task, session))) {
           throw new TaskEditConflict(
             "이 주차의 마지막 작업입니다. 작업을 하나 더 추가한 뒤 주차를 변경해주세요.",
           );
-
         }
+
         fields.scrum_week = change.week;
         fields.deadline = weekDeadline(projectCreatedAt(project), change.week);
         if (task.is_done && !task.completion_deadline) {
@@ -554,7 +553,6 @@ async function persistTaskChange(
           throw new TaskEditConflict(
             "다른 작업에 연결된 커밋입니다. 목록을 다시 확인해주세요.",
           );
-
         }
       }
 
@@ -573,11 +571,11 @@ async function persistTaskChange(
 
       if (!updated) throw new TaskEditConflict(changedMessage);
     });
-
   } catch (error) {
     if (error instanceof TaskEditConflict) return conflict(res, error.message);
     throw error;
   }
+
   return res.redirect(303, `/task/${task._id}`);
 }
 
@@ -599,6 +597,7 @@ export function editTask(req: TaskRequest, res: TaskResponse) {
     if (!title) return invalidForm(res, "작업명을 100자 이내로 입력해주세요.");
     change.set.title = title;
   }
+
   if (Object.hasOwn(body, "assignee_id")) {
     const assignee = readAssignee(body.assignee_id, res.locals.project);
     if (assignee === false) return invalidForm(res, "담당자를 확인해주세요.");
@@ -613,8 +612,10 @@ export function editTask(req: TaskRequest, res: TaskResponse) {
     if (week === null) {
       return invalidForm(res, `작업 주차를 1~${totalWeeks}주차에서 선택해주세요.`);
     }
+
     if (week !== task.scrum_week) change.week = week;
   }
+
   return persistTaskChange(req, res, change);
 }
 
@@ -663,9 +664,11 @@ async function storeEvidence(
   if (confirmingMemo && body.confirmMemoOnly !== "1") {
     return invalidForm(res, "메모 저장 여부를 확인해주세요.");
   }
+
   if (body.removeAttachment !== undefined && body.removeAttachment !== "1") {
     return invalidForm(res, "첨부 파일 제거 여부를 확인해주세요.");
   }
+
   if (body.removePhoto !== undefined && body.removePhoto !== "1") {
     return invalidForm(res, "스크린샷 제거 여부를 확인해주세요.");
   }
@@ -676,6 +679,7 @@ async function storeEvidence(
   if (reopening && body.confirmReopen !== "1") {
     return invalidForm(res, "스크린샷을 제거하고 미완료로 되돌릴지 확인해주세요.");
   }
+
   if (!reopening && body.confirmReopen !== undefined) {
     return invalidForm(res, "완료 작업의 스크린샷을 제거할 때만 되돌릴 수 있습니다.");
   }
@@ -705,6 +709,7 @@ async function storeEvidence(
   ) {
     return invalidForm(res, "선택한 커밋을 확인해주세요.");
   }
+
   const keptIndexes = new Set(kept.map(Number));
   const commits =
     body.editCommits === "1"
@@ -720,6 +725,7 @@ async function storeEvidence(
     if (commitRange !== "task" && commitRange !== "all") {
       return invalidForm(res, "커밋 조회 기간을 확인해주세요.");
     }
+
     const repo = projectRepository(res.locals.project);
     if (
       !repo ||
@@ -730,10 +736,12 @@ async function storeEvidence(
     ) {
       return invalidForm(res, "연결된 저장소와 브랜치를 확인해주세요.");
     }
+
     const branches = await getBranches(req, repo);
     if (!branches.some((item) => item.name === body.branch)) {
       return invalidForm(res, "저장소의 브랜치를 선택해주세요.");
     }
+
     const since =
       commitRange === "task"
         ? taskCommitStart(task, res.locals.project)
@@ -751,6 +759,7 @@ async function storeEvidence(
       }
     }
   }
+
   if (commits.length > 100)
     return invalidForm(res, "커밋은 최대 100개까지 선택해주세요.");
 
@@ -763,6 +772,7 @@ async function storeEvidence(
   if (attachment && removeAttachment) {
     return invalidForm(res, "첨부 파일 교체와 제거 중 한 가지를 선택해주세요.");
   }
+
   if (photo && removePhoto) {
     return invalidForm(res, "스크린샷 교체와 제거 중 한 가지를 선택해주세요.");
   }
@@ -791,27 +801,28 @@ async function storeEvidence(
         memo,
         removeAttachment,
       });
-
     }
+
     return persistTaskChange(req, res, {
       set: { memo },
       ...(removeAttachment && { unset: { attachment: 1 } }),
       fromDone: false,
     });
-
   }
+
   if (confirmingMemo) {
     return invalidForm(res, "메모만 입력한 미완료 작업에서 사용할 수 있습니다.");
   }
+
   if (!hasPhoto) {
     return invalidForm(res, "작업을 완료하려면 스크린샷을 첨부해주세요.");
   }
+
   if (!removePhoto && !commits.length && !hasAttachment) {
     return invalidForm(
       res,
       "스크린샷과 함께 커밋을 선택하거나 파일을 첨부해주세요.",
     );
-
   }
 
   const change: TaskChange = {
@@ -826,6 +837,7 @@ async function storeEvidence(
     change.set.photo = photo;
     change.unset = { photo_url: 1 };
   }
+
   if (removePhoto) {
     change.unset = {
       photo: 1,
@@ -838,19 +850,21 @@ async function storeEvidence(
       change.unset.completion_deadline = 1;
     }
   }
+
   if (attachment) change.set.attachment = attachment;
   if (removeAttachment) {
     change.unset = {
       ...change.unset,
       attachment: 1,
     };
-
   }
+
   if (completing && completion) {
     change.set.is_done = true;
     change.set.complete_date = completion.completedAt;
     change.set.completion_deadline = completion.deadline;
   }
+
   return persistTaskChange(req, res, change);
 }
 
@@ -889,7 +903,7 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
       statusCode: 409,
       message: lastWeeklyTaskMessage,
     });
-
   }
+
   return res.redirect(303, `/project/${projectId}/tasks?deleted=1`);
 }

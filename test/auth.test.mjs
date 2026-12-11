@@ -57,21 +57,18 @@ function jsonResponse(value, status = 200) {
     status,
     headers: { "content-type": "application/json" },
   });
-
 }
 
 function allSessions() {
   return new Promise((resolve, reject) => {
     store.all((error, sessions) => (error ? reject(error) : resolve(sessions)));
   });
-
 }
 
 function replaceSession(id, value) {
   return new Promise((resolve, reject) => {
     store.set(id, value, (error) => (error ? reject(error) : resolve()));
   });
-
 }
 
 function cookieFrom(response) {
@@ -79,7 +76,6 @@ function cookieFrom(response) {
     .getSetCookie()
     .find((cookie) => cookie.startsWith("projectku.sid="))
     ?.split(";", 1)[0];
-
 }
 
 function request(path, { cookie, ...options } = {}) {
@@ -91,7 +87,6 @@ function request(path, { cookie, ...options } = {}) {
       ...(cookie ? { cookie } : {}),
     },
   });
-
 }
 
 async function beginLogin() {
@@ -115,7 +110,6 @@ async function beginLogin() {
     sessionId: entry[0],
     sessionData: entry[1],
   };
-
 }
 
 async function completeLogin(login) {
@@ -123,7 +117,6 @@ async function completeLogin(login) {
     `/auth/discord/callback?state=${login.state}&code=test-authorization-code`,
     { cookie: login.cookie },
   );
-
 }
 
 describe("OAuth authentication", { concurrency: false }, () => {
@@ -187,16 +180,18 @@ describe("OAuth authentication", { concurrency: false }, () => {
       if (url === "https://discord.com/api/oauth2/token") {
         return tokenResponse(input, options);
       }
+
       if (url === "https://discord.com/api/v10/users/@me") {
         return profileResponse(input, options);
       }
+
       if (url === "https://github.com/login/oauth/access_token") {
         return githubTokenResponse(input, options);
       }
+
       throw new Error(
         `Unexpected network request in authentication test: ${url}`,
       );
-
     };
 
     User.findOneAndUpdate = async (...args) => {
@@ -205,7 +200,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
         _id: new mongoose.Types.ObjectId(databaseUserId),
         discord_id: discordProfile.id,
       };
-
     };
 
     store = new session.MemoryStore();
@@ -246,8 +240,8 @@ describe("OAuth authentication", { concurrency: false }, () => {
     for (const key of environmentKeys) {
       if (previousEnvironment[key] === undefined) delete process.env[key];
       else process.env[key] = previousEnvironment[key];
-
     }
+
     if (server) {
       server.closeAllConnections();
       await new Promise((resolve, reject) => {
@@ -290,7 +284,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
       assert.ok(
         !login.authorization.href.includes(process.env.DISCORD_CLIENT_SECRET),
       );
-
     },
   );
 
@@ -352,8 +345,8 @@ describe("OAuth authentication", { concurrency: false }, () => {
             ...login.sessionData,
             discordStateCreatedAt: Date.now() - 6 * 60_000,
           });
-
         }
+
         const response = await request(
           `/auth/discord/callback?state=${login.state}&${reason === "canceled" ? "error=access_denied" : "code=test-code"}`,
           {
@@ -417,7 +410,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
         new URL(retry.headers.get("location")).searchParams.get("state"),
         login.state,
       );
-
     },
   );
 
@@ -503,7 +495,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
           !visibleValues.includes(secret),
           "Provider secrets must stay out of sessions and responses",
         );
-
       }
     },
   );
@@ -814,6 +805,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
         assert.equal(anonymous.status, 302);
         assert.equal(anonymous.headers.get("location"), "/login");
       }
+
       const cookie = cookieFrom(await completeLogin(await beginLogin()));
       for (const path of ["/auth/github", "/auth/github/logout"]) {
         assert.equal(
@@ -874,7 +866,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
       sessionData,
       state,
     };
-
   }
 
   it(
@@ -958,7 +949,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
         assert.ok(html.includes(session.csrfToken));
       },
     );
-
   }
 
   it(
@@ -1023,7 +1013,6 @@ describe("OAuth authentication", { concurrency: false }, () => {
       assert.equal((await allSessions())[flow.id].githubAccessToken, undefined);
     },
   );
-
 });
 
 describe("GitHub repository data", { concurrency: false }, () => {
@@ -1110,7 +1099,6 @@ describe("GitHub repository data", { concurrency: false }, () => {
             },
           },
         ]);
-
       };
 
       assert.deepEqual(await getCommits(req, "example/repo", "feature/한글"), [
@@ -1120,8 +1108,6 @@ describe("GitHub repository data", { concurrency: false }, () => {
           author: null,
         },
       ]);
-
     },
   );
-
 });

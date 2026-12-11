@@ -30,7 +30,6 @@ function renderProfile(
     },
     publicPath: `/profile/${user._id}`,
   });
-
 }
 
 /**
@@ -70,7 +69,6 @@ function profileNotFound(res: Response) {
     statusCode: 404,
     message: "해당 사용자의 프로필을 찾을 수 없습니다.",
   });
-
 }
 
 /**
@@ -99,5 +97,4 @@ export async function showPublicProfile(req: Request, res: Response) {
     profile,
     isOwnProfile,
   });
-
 }

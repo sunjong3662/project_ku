@@ -88,5 +88,4 @@ export function taskCompletion(task: CompletionFields, done = task.is_done) {
     deadline: completionDeadline,
     late: completedAt > completionDeadline,
   };
-
 }

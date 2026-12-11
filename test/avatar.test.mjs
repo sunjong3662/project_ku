@@ -10,7 +10,6 @@ it("uses the Discord CDN PNG endpoint for static avatars", () => {
     getDiscordAvatarUrl(userId, hash),
     `https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=64`,
   );
-
 });
 
 it("keeps animated Discord avatars as GIF", () => {
@@ -18,7 +17,6 @@ it("keeps animated Discord avatars as GIF", () => {
     getDiscordAvatarUrl(userId, "a_" + hash),
     `https://cdn.discordapp.com/avatars/${userId}/a_${hash}.gif?size=64`,
   );
-
 });
 
 it(
@@ -37,6 +35,7 @@ it(
     ]) {
       assert.equal(getDiscordAvatarUrl(userId, avatar), null);
     }
+
     for (const id of [null, undefined, {}, "123/456", "x123", "1".repeat(21)]) {
       assert.equal(getDiscordAvatarUrl(id, hash), null);
     }

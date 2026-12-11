@@ -30,17 +30,18 @@ async function request(path, { cookie, form, json, ...options } = {}) {
     body = new URLSearchParams(form);
     headers["content-type"] = "application/x-www-form-urlencoded";
   }
+
   if (json) {
     body = JSON.stringify(json);
     headers["content-type"] = "application/json";
   }
+
   return fetch(baseUrl + path, {
     ...options,
     headers,
     body,
     redirect: "manual",
   });
-
 }
 
 async function authenticated(id = owner) {
@@ -58,7 +59,6 @@ async function authenticated(id = owner) {
     cookie,
     csrf,
   };
-
 }
 
 async function save(auth, values = {}) {
@@ -72,7 +72,6 @@ async function save(auth, values = {}) {
       ...values,
     },
   });
-
 }
 
 describe("Public profiles", { concurrency: false }, () => {
@@ -109,7 +108,6 @@ describe("Public profiles", { concurrency: false }, () => {
           return Object.fromEntries(
             Object.entries(user).filter(([field]) => selected.has(field)),
           );
-
         },
       }),
     });

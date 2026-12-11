@@ -83,7 +83,6 @@ export function enhanceCombobox(select) {
     select.dispatchEvent(new Event("input", { bubbles: true }));
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-
 }
 
 export function syncCombobox(select) {
@@ -97,6 +96,7 @@ export function syncCombobox(select) {
   for (const item of control.menu.children) {
     item.classList.toggle("selected", item.dataset.bsValue === selectedValue);
   }
+
   control.instance.update();
 }
 
@@ -112,5 +112,4 @@ document.addEventListener("reset", event => {
       if (controls.has(field)) syncCombobox(field);
     }
   });
-
 });

@@ -33,7 +33,6 @@ function validDay(value: unknown): value is string {
   return (
     Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
   );
-
 }
 
 export function projectFieldInputs(
@@ -46,14 +45,13 @@ export function projectFieldInputs(
     } else if (field.value !== null && field.value !== undefined) {
       value = String(field.value);
     }
+
     return {
       label: field.label,
       type: field.type,
       value,
     };
-
   });
-
 }
 
 export function validProjectFieldValue(type: string, value: unknown) {
@@ -77,7 +75,6 @@ export function validProjectFieldValue(type: string, value: unknown) {
     Number.isFinite(value.getTime()) &&
     /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(value.toISOString())
   );
-
 }
 
 export function readProjectFields(
@@ -97,8 +94,8 @@ export function readProjectFields(
       fields: [...current],
       error: "",
     };
-
   }
+
   let error = "";
   const fail = (message: string) => {
     error ||= message;
@@ -114,8 +111,8 @@ export function readProjectFields(
       fail(
         "추가 필드의 저장 요청을 확인해주세요. 화면을 다시 열고 저장해주세요.",
       );
-
     }
+
     if (Object.hasOwn(body, "custom_fields"))
       fail("추가 필드의 입력 형식을 확인해주세요.");
 
@@ -132,6 +129,7 @@ export function readProjectFields(
     if (labels.length !== types.length || labels.length !== values.length) {
       fail("추가 필드의 이름·자료형·값을 한 행씩 입력해주세요.");
     }
+
     const rowCount = Math.max(labels.length, types.length, values.length);
 
     for (let i = 0; i < rowCount; i++) {
@@ -140,7 +138,6 @@ export function readProjectFields(
         type: types[i],
         value: values[i],
       });
-
     }
   } else if (Array.isArray(body.custom_fields)) rows = body.custom_fields;
   else fail("추가 필드는 목록 형식으로 보내주세요.");
@@ -161,6 +158,7 @@ export function readProjectFields(
       fail("추가 필드의 입력 형식을 확인해주세요.");
       continue;
     }
+
     const raw = row as Record<string, unknown>;
     const label = typeof raw.label === "string" ? raw.label.trim() : "";
     const type = typeof raw.type === "string" ? raw.type : "";
@@ -189,8 +187,8 @@ export function readProjectFields(
       fail(
         `${index + 1}번째 필드 이름은 1자 이상 ${projectFieldLimits.label}자 이하로 입력해주세요.`,
       );
-
     }
+
     const key = label.toLocaleLowerCase("ko-KR");
     if (label && labels.has(key))
       fail("추가 필드 이름은 서로 다르게 입력해주세요.");
@@ -200,6 +198,7 @@ export function readProjectFields(
       fail(`${index + 1}번째 필드의 자료형을 선택해주세요.`);
       continue;
     }
+
     let value: ProjectField["value"] = null;
     if (raw.value !== null && raw.value !== undefined && raw.value !== "") {
       if (type === "string")
@@ -216,14 +215,15 @@ export function readProjectFields(
             fail(
               `${index + 1}번째 필드의 숫자가 표현 가능한 범위보다 작습니다.`,
             );
-
           }
         }
       }
+
       if (type === "boolean") {
         if (raw.value === true || raw.value === "true") value = true;
         if (raw.value === false || raw.value === "false") value = false;
       }
+
       if (type === "date" && validDay(raw.value))
         value = new Date(raw.value + "T00:00:00.000Z");
 
@@ -231,17 +231,17 @@ export function readProjectFields(
         fail(`${index + 1}번째 필드 값을 선택한 자료형에 맞게 입력해주세요.`);
       }
     }
+
     fields.push({
       label,
       type: type as ProjectFieldType,
       value,
     });
-
   }
+
   return {
     values,
     fields,
     error,
   };
-
 }

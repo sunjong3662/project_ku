@@ -40,6 +40,7 @@ export function projectRepository(
   if (project.git_repo !== undefined) {
     return isGitHubRepository(project.git_repo) ? project.git_repo : "";
   }
+
   return repositoryFromUrl(project.git_repo_url ?? "");
 }
 

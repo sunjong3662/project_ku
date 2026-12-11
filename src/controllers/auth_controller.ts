@@ -27,8 +27,8 @@ const sendAuthError = (
       retryUrl: isLogout ? "/projects" : "/auth/discord",
       retryLabel: isLogout ? "프로젝트로 돌아가기" : "다시 로그인",
     });
-
   }
+
   return res.status(status).json({ error: message });
 };
 
@@ -39,11 +39,10 @@ function saveSession(req: Request) {
         reject(err);
         return;
       }
+
       resolve();
     });
-
   });
-
 }
 
 function regenerateSession(req: Request) {
@@ -53,13 +52,11 @@ function regenerateSession(req: Request) {
         reject(err);
         return;
       }
+
       resolve();
     });
-
   });
-
 }
-
 
 /**
  * @route GET /login
@@ -69,6 +66,7 @@ export function showLoginPage(req: Request, res: Response) {
   if (req.session.userId) {
     return res.redirect("/projects");
   }
+
   res.render("login", { title: "로그인" });
 }
 
@@ -122,7 +120,6 @@ export const discordCallback = async (req: Request, res: Response) => {
       400,
       "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.",
     );
-
   }
 
   delete req.session.discordState;
@@ -141,7 +138,6 @@ export const discordCallback = async (req: Request, res: Response) => {
   if (req.query.error) {
     return sendAuthError(req, res,
       400, "Discord 로그인이 취소되었거나 거절되었습니다.");
-
   }
 
   if (typeof code !== "string" || code.trim() === "") {
@@ -217,7 +213,6 @@ export const discordCallback = async (req: Request, res: Response) => {
         typeof profile.global_name === "string" ? profile.global_name : null,
       avatar: typeof profile.avatar === "string" ? profile.avatar : null,
     };
-
   } catch {
     return sendAuthError(req, res,
       502, "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.");
@@ -254,6 +249,7 @@ export const discordCallback = async (req: Request, res: Response) => {
     ) {
       nextPage = `/invite/${pendingInvite}`;
     }
+
     res.redirect(nextPage);
   } catch {
     sendAuthError(req, res,
@@ -317,7 +313,6 @@ export async function githubLogin(req: Request, res: Response) {
     303,
     `https://github.com/login/oauth/authorize?${params}`,
   );
-
 }
 
 /**
@@ -388,6 +383,7 @@ export async function githubCallback(req: Request, res: Response) {
   } catch {
     return res.status(502).send("GitHub 인증 서버에 연결하지 못했습니다.");
   }
+
   if (typeof token !== "string" || !token.trim()) {
     return res.status(502).send("GitHub 인증 코드를 확인하지 못했습니다.");
   }

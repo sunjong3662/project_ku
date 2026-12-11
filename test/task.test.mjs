@@ -49,7 +49,6 @@ function matchesProject(filter) {
         )
       : String(project.owner_id) === String(filter.owner_id))
   );
-
 }
 
 function seed(fields = {}) {
@@ -81,7 +80,6 @@ async function request(path, { cookie, form, ...options } = {}) {
     body,
     redirect: "manual",
   });
-
 }
 
 async function login(id) {
@@ -98,7 +96,6 @@ function updateTask(cookie, fields) {
       ...fields,
     },
   });
-
 }
 
 function submitCompletion(cookie, method, fields) {
@@ -110,7 +107,6 @@ function submitCompletion(cookie, method, fields) {
       ...fields,
     },
   });
-
 }
 
 function saveEvidence(cookie, fields = {}) {
@@ -198,6 +194,7 @@ describe("Task HTTP routes", () => {
 
                 session.commitCheckTaskId = filter._id.$ne;
               }
+
               return this;
             },
             lean: async () =>
@@ -210,7 +207,6 @@ describe("Task HTTP routes", () => {
                 )
                 .map((task) => ({ commits: task.commits })),
           };
-
         }
 
         assert.ok(fields.split(" ").includes("scrum_week"));
@@ -235,7 +231,6 @@ describe("Task HTTP routes", () => {
             return { lean: async () => rows };
           },
         };
-
       },
     }));
 
@@ -247,7 +242,6 @@ describe("Task HTTP routes", () => {
         photo: task.photo && { contentType: task.photo.contentType },
         attachment: task.attachment && { filename: task.attachment.filename },
       };
-
     });
 
     mock(Task, "exists", (filter) => ({
@@ -282,7 +276,6 @@ describe("Task HTTP routes", () => {
               photo: task.photo,
               photo_url: task.photo_url,
             };
-
       },
     }));
 
@@ -310,6 +303,7 @@ describe("Task HTTP routes", () => {
         assert.equal(options.session, dbSession);
         assert.equal(options.session.commitCheckTaskId, task._id);
       }
+
       writes++;
       Object.assign(task, update.$set);
       for (const key of Object.keys(update.$unset ?? {})) delete task[key];
@@ -345,7 +339,6 @@ describe("Task HTTP routes", () => {
           author: null,
         },
       ]);
-
     });
 
     const app = express();
@@ -512,7 +505,6 @@ describe("Task HTTP routes", () => {
           [...form.matchAll(selected)].map((match) => match[1]),
           [String(week)],
         );
-
       }
 
       const links = [...section.matchAll(/href="\/task\/([^"]+)"/g)];
@@ -521,7 +513,6 @@ describe("Task HTTP routes", () => {
         links.map((match) => match[1]),
         rows.map((row) => row._id),
       );
-
     }
   });
 
@@ -627,6 +618,7 @@ describe("Task HTTP routes", () => {
       for (const path of [create.headers.get("location"), `/task/${taskId}`]) {
         assert.equal((await request(path, { cookie })).status, 200);
       }
+
       const taskPath = `/task/${taskId}`;
       const detail = await taskDetail(cookie);
 
@@ -1281,6 +1273,7 @@ describe("Task HTTP routes", () => {
         const invalid = await updateTask(cookie, { scrum_week: week });
         assert.equal(invalid.status, 400, week);
       }
+
       const denied = await updateTask(cookie, {
         scrum_week: "2",
         title: "Must not change",
@@ -1575,7 +1568,6 @@ describe("Task HTTP routes", () => {
                 },
               ],
         );
-
       });
 
       project.created_at = new Date("2026-12-10T17:34:56.000Z");
@@ -1683,7 +1675,6 @@ describe("Task HTTP routes", () => {
             commit: { message: "Commit " + sha[0] },
           })),
         );
-
       });
 
       const url = `/task/${taskId}/complete?branch=main`;
@@ -2138,5 +2129,4 @@ describe("Task HTTP routes", () => {
       assert.equal(writes, 0);
     },
   );
-
 });

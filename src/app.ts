@@ -33,9 +33,11 @@ app.use(
 for (const dir of ["css", "images", "js", "vendor"]) {
   app.use(`/${dir}`, express.static(path.join(rootPath, "public", dir)));
 }
+
 if (process.env.TRUST_PROXY) {
   app.set("trust proxy", process.env.TRUST_PROXY);
 }
+
 app.use((req, res, next) => {
   res.locals.currentUser = null;
   res.locals.csrfToken = "";

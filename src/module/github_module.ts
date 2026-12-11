@@ -23,7 +23,6 @@ export function isGitHubRepository(name: unknown): name is string {
     /^[a-z\d][a-z\d_-]*\/(?!\.{1,2}$)[a-z\d._-]+$/i.test(name) &&
     name.trim() === name
   );
-
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -51,7 +50,6 @@ async function fetchList(
         redirect: "error",
         signal: AbortSignal.timeout(10_000),
       });
-
     } catch {
       throw new GitHubApiError(502, "GitHub에 연결하지 못했습니다.");
     }
@@ -84,7 +82,6 @@ async function fetchList(
             502,
             "GitHub에서 정보를 가져오지 못했습니다.",
           );
-
       }
     }
 
@@ -92,6 +89,7 @@ async function fetchList(
     if (!Array.isArray(records)) {
       throw new GitHubApiError(502, "GitHub 응답 형식이 올바르지 않습니다.");
     }
+
     for (const record of records) items.push(record);
     const link = response.headers.get("link") ?? "";
     if (!allPages || !/<[^>]+>;\s*rel="next"/.test(link)) return items;
@@ -109,13 +107,13 @@ export async function getRepositories(req: Request): Promise<Repository[]> {
       ? [{ full_name: row.full_name }]
       : [],
   );
-
 }
 
 function repoEndpoint(repo: string, resource: "branches" | "commits") {
   if (!isGitHubRepository(repo)) {
     throw new GitHubApiError(400, "GitHub 저장소 이름이 올바르지 않습니다.");
   }
+
   return new URL(`https://api.github.com/repos/${repo}/${resource}`);
 }
 
@@ -135,7 +133,6 @@ export async function getBranches(
   return rows.flatMap((row) =>
     isRecord(row) && typeof row.name === "string" ? [{ name: row.name }] : [],
   );
-
 }
 
 export async function getCommits(
@@ -169,7 +166,5 @@ export async function getCommits(
             : null,
       },
     ];
-
   });
-
 }

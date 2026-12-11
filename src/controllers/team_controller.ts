@@ -30,7 +30,6 @@ async function findInvite(token: unknown) {
         invite_expires_at: { $gt: new Date() },
       }).select("+invite_hash +invite_expires_at")
     : null;
-
 }
 
 /**
@@ -75,9 +74,9 @@ export async function showMembers(req: Request, res: Response) {
         tokenHash(saved.token) === current.invite_hash
       )
         invitePath = `/invite/${saved.token}`;
-
     }
   }
+
   res.set("Referrer-Policy", "no-referrer");
   return res.render("projects/members", {
     title: "프로젝트 구성원",
@@ -95,7 +94,6 @@ export async function showMembers(req: Request, res: Response) {
             ? "구성원을 내보냈습니다."
             : "",
   });
-
 }
 
 /**
@@ -168,7 +166,6 @@ export async function showInvite(req: Request, res: Response) {
     project,
     token: req.params.token,
   });
-
 }
 
 /**
@@ -267,7 +264,6 @@ async function removePerson(req: Request, res: Response, self: boolean) {
     303,
     self ? "/projects?left=1" : `/project/${project._id}/members?removed=1`,
   );
-
 }
 
 /**

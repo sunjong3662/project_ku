@@ -32,7 +32,6 @@ export function attachCompletionEvidence(task) {
     filename: "completion-proof.txt",
     data: Buffer.from("Completed task evidence"),
   };
-
 }
 
 function copy(value) {
@@ -49,6 +48,7 @@ function copy(value) {
 
   return value;
 }
+
 const equal = (a, b) => (a == null && b == null) || String(a) === String(b);
 const fieldValue = (record, key) =>
   key.split(".").reduce((value, part) => value?.[part], record);
@@ -82,15 +82,14 @@ function matches(record, filter) {
         if (op === "$lt") return actual < value;
         throw new Error("Unsupported test query operator: " + op);
       });
-
     }
+
     return Array.isArray(actual)
       ? actual.some((item) => equal(item, expected))
       : equal(actual, expected);
-
   });
-
 }
+
 function apply(record, update) {
   Object.assign(record, copy(update.$set || {}));
   for (const key of Object.keys(update.$unset || {})) delete record[key];
@@ -101,11 +100,10 @@ function apply(record, update) {
     record[key] ||= [];
     if (!record[key].some((item) => equal(item, value)))
       record[key].push(copy(value));
-
   }
+
   for (const [key, value] of Object.entries(update.$pull || {}))
     record[key] = (record[key] || []).filter((item) => !equal(item, value));
-
 }
 
 export async function startTeamFixture({ port = 0 } = {}) {
@@ -129,6 +127,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
 
     object[name] = fn;
   }
+
   for (const [id, name, discord] of [
     [ownerId, "테스트 소유자", "111111111111111111"],
     [memberId, "테스트 참여자", "222222222222222222"],
@@ -142,8 +141,8 @@ export async function startTeamFixture({ port = 0 } = {}) {
         discord_id: discord,
       }).toObject(),
     );
-
   }
+
   state.projects.set(projectId, {
     ...new Project({
       _id: projectId,
@@ -177,6 +176,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
               if (a[key] < b[key]) return -direction;
               if (a[key] > b[key]) return direction;
             }
+
             return 0;
           });
 
@@ -188,6 +188,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
             }
           }
         }
+
         return value;
       };
 
@@ -211,6 +212,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
 
       return result;
     }
+
     mock(model, "find", (filter) => query(() => getRows(filter)));
     mock(model, "findOne", (filter) => query(() => getRows(filter)[0] || null));
     mock(model, "findById", (id) => query(() => map.get(String(id)) || null));
@@ -251,8 +253,8 @@ export async function startTeamFixture({ port = 0 } = {}) {
           action: "create",
           id: String(row._id),
         });
-
       }
+
       return Array.isArray(values) ? created : created[0];
     });
 
@@ -271,6 +273,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
         state.beforeLock = null;
         beforeLock();
       }
+
       const row = getRows(filter)[0];
       if (!row) return null;
       const before = copy(row);
@@ -285,7 +288,6 @@ export async function startTeamFixture({ port = 0 } = {}) {
       return copy(
         options.new || options.returnDocument === "after" ? row : before,
       );
-
     });
 
     mock(model, "findOneAndDelete", async (filter) => {
@@ -312,8 +314,8 @@ export async function startTeamFixture({ port = 0 } = {}) {
       rows.forEach((row) => map.delete(String(row._id)));
       return { deletedCount: rows.length };
     });
-
   }
+
   for (const [collection, rows] of [
     ["scrums", state.legacyScrums],
     ["scrumweeks", state.legacyReports],
@@ -324,8 +326,8 @@ export async function startTeamFixture({ port = 0 } = {}) {
       for (const [key] of selected) rows.delete(key);
       return { deletedCount: selected.length };
     });
-
   }
+
   let transactionQueue = Promise.resolve();
   mock(Project.db, "transaction", (callback) => {
     const result = transactionQueue.then(async () => {
@@ -409,7 +411,6 @@ export async function startTeamFixture({ port = 0 } = {}) {
       req.session.csrfToken = randomBytes(32).toString("hex");
       return res.redirect("/projects");
     });
-
   });
 
   app.use(authRouter);
@@ -441,18 +442,20 @@ export async function startTeamFixture({ port = 0 } = {}) {
       body = new URLSearchParams(form);
       headers["content-type"] = "application/x-www-form-urlencoded";
     }
+
     if (json) {
       body = JSON.stringify(json);
       headers["content-type"] = "application/json";
     }
+
     return fetch(baseUrl + path, {
       ...options,
       headers,
       body,
       redirect: "manual",
     });
-
   }
+
   async function login(id) {
     const response = await request("/__test/login/" + id);
     const cookie = response.headers.getSetCookie()[0].split(";", 1)[0];
@@ -461,8 +464,8 @@ export async function startTeamFixture({ port = 0 } = {}) {
       cookie,
       csrf: html.match(/name="_csrf" value="([a-f0-9]+)"/)[1],
     };
-
   }
+
   return {
     state,
     baseUrl,
@@ -474,5 +477,4 @@ export async function startTeamFixture({ port = 0 } = {}) {
       restores.reverse().forEach((restore) => restore());
     },
   };
-
 }

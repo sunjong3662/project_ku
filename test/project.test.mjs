@@ -46,7 +46,6 @@ function plannedTasks(id, week) {
   return [...taskRows.values()].filter(
     (task) => String(task.project_id) === id && task.scrum_week === week,
   );
-
 }
 
 function matching(filter) {
@@ -104,7 +103,6 @@ function installTaskMocks(t) {
       }
     }
   });
-
 }
 
 function recordCall(method, filter) {
@@ -115,7 +113,6 @@ function recordCall(method, filter) {
 
   if (method === failingMethod)
     throw new Error("synthetic-private-database-detail");
-
 }
 
 function seed(owner = userA, title = "Owner project", createdAt = new Date()) {
@@ -141,7 +138,6 @@ function seedProgressTasks(project, completions) {
       project_id: project._id,
       is_done: isDone,
     });
-
   }
 }
 
@@ -161,17 +157,18 @@ async function request(path, { cookie, form, json, ...options } = {}) {
 
     headers["content-type"] = "application/x-www-form-urlencoded";
   }
+
   if (json !== undefined) {
     body = JSON.stringify(json);
     headers["content-type"] = "application/json";
   }
+
   return fetch(`${baseUrl}${path}`, {
     ...options,
     headers,
     body,
     redirect: "manual",
   });
-
 }
 
 async function login(userId = userA) {
@@ -185,7 +182,6 @@ async function login(userId = userA) {
     .getSetCookie()
     .find((value) => value.startsWith("projectku.test.sid="))
     ?.split(";", 1)[0];
-
 }
 
 async function authenticated(userId = userA) {
@@ -206,7 +202,6 @@ async function authenticated(userId = userA) {
     cookie,
     csrf,
   };
-
 }
 
 async function create(auth, values = {}) {
@@ -233,7 +228,6 @@ async function create(auth, values = {}) {
     location,
     id: location.match(/\/project\/([a-f0-9]{24})/)[1],
   };
-
 }
 
 describe("Project CRUD", { concurrency: false }, () => {
@@ -265,7 +259,6 @@ describe("Project CRUD", { concurrency: false }, () => {
             (left, right) =>
               (left.created_at - right.created_at) * order.created_at,
           );
-
         },
       }),
     });
@@ -280,7 +273,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         lean: find,
         then: (resolve, reject) => find().then(resolve, reject),
       };
-
     };
 
     Project.create = async ([values], options) => {
@@ -336,10 +328,8 @@ describe("Project CRUD", { concurrency: false }, () => {
             lean,
             sort: () => ({ lean }),
           };
-
         },
       };
-
     };
 
     Project.db.transaction = async (operation) => {
@@ -370,7 +360,6 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (const [key, task] of taskRows) {
         if (String(task.project_id) === String(filter.project_id))
           taskRows.delete(key);
-
       }
     };
 
@@ -428,14 +417,12 @@ describe("Project CRUD", { concurrency: false }, () => {
         statusCode: 500,
         message: "Request failed",
       });
-
     });
 
     server = await new Promise((resolve, reject) => {
       const listener = app.listen(0, "127.0.0.1", (error) =>
         error ? reject(error) : resolve(listener),
       );
-
     });
 
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -455,6 +442,7 @@ describe("Project CRUD", { concurrency: false }, () => {
 
       server = undefined;
     }
+
     store.clear();
   });
 
@@ -502,7 +490,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         assert.ok(
           Object.values(sessions).every((value) => value.userId !== userId),
         );
-
       }
 
       assert.equal(calls.length, 0);
@@ -642,7 +629,6 @@ describe("Project CRUD", { concurrency: false }, () => {
               `aria-label="${project.title}[^\"]*"[^>]+aria-valuenow="${percent}"`,
             ),
           );
-
         }
       }
 
@@ -652,7 +638,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         taskQueries[0].filter.project_id.$in.map(String).sort(),
         fixtures.map(({ project }) => String(project._id)).sort(),
       );
-
     },
   );
 
@@ -696,6 +681,7 @@ describe("Project CRUD", { concurrency: false }, () => {
       for (const project of expected) {
         assert.ok(html.includes(`href="/project/${project._id}"`));
       }
+
       for (const project of [...projects.slice(0, 9), ...projects.slice(18)]) {
         assert.ok(!html.includes(`href="/project/${project._id}"`));
       }
@@ -717,7 +703,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         taskQueries[0].filter.project_id.$in.map(String),
         expected.map((project) => String(project._id)),
       );
-
     },
   );
 
@@ -909,7 +894,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         is_done: false,
         ...fields,
       });
-
     }
 
     addTask("First weekly plan", boundary, { scrum_week: 1 });
@@ -1062,7 +1046,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         (await request(`/project/${id}`, { cookie: auth.cookie })).status,
         404,
       );
-
     },
   );
 
@@ -1115,7 +1098,6 @@ describe("Project CRUD", { concurrency: false }, () => {
           call.filter,
           { $or: [{ owner_id: userA }, { members: userA }] },
         );
-
       }
     },
   );
@@ -1149,7 +1131,6 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.ok(
         unknown.indexOf("라마바 프로젝트") < unknown.indexOf("가나다 프로젝트"),
       );
-
     },
   );
 
@@ -1163,8 +1144,8 @@ describe("Project CRUD", { concurrency: false }, () => {
           `ITEM_${String(index).padStart(2, "0")}`,
           new Date(2026, 0, index),
         );
-
       }
+
       seed(userB, "PRIVATE_OTHER_PROJECT");
       const response = await request(
         "/projects?q=ITEM_&sort=oldest&page=2",
@@ -1204,6 +1185,7 @@ describe("Project CRUD", { concurrency: false }, () => {
         assert.ok(first.includes("ITEM_23") && !first.includes("ITEM_14"));
         assert.ok(first.includes("1 / 3 페이지"));
       }
+
       const last = await (
         await request("/projects?page=999", { cookie: auth.cookie })
       ).text();
@@ -1460,6 +1442,7 @@ describe("Project CRUD", { concurrency: false }, () => {
 
         assert.equal(response.status, 400);
       }
+
       const invalidUpdate = await request(`/project/${record._id}`, {
         cookie: auth.cookie,
         method: "PUT",
@@ -1539,7 +1522,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         response.headers.get("location"),
         "https://github.com/example/project",
       );
-
     }
 
     project.git_repo = "";
@@ -1562,6 +1544,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     ]) {
       assert.equal(projectRepository({ git_repo_url: url }), "", url);
     }
+
     for (const url of [
       "https://github.com/owner/repo",
       "https://github.com/owner/repo.git",
@@ -1676,6 +1659,7 @@ describe("Project CRUD", { concurrency: false }, () => {
 
       assert.equal(response.status, 400);
     }
+
     const { id } = await create(auth, { git_repo: "octocat/hello-world" });
 
     assert.equal(records.get(id).git_repo, "octocat/hello-world");
@@ -1748,6 +1732,7 @@ describe("Project CRUD", { concurrency: false }, () => {
         assert.ok(!html.includes('<script>alert("unsafe")</script>'), path);
         assert.ok(html.includes("&lt;img"), path);
       }
+
       for (const [method, path, failed] of [
         ["GET", "/projects", "find"],
         ["GET", `/project/${id}`, "findOne"],
@@ -1775,7 +1760,6 @@ describe("Project CRUD", { concurrency: false }, () => {
             "synthetic-private-database-detail",
           ),
         );
-
       }
     },
   );
@@ -1868,7 +1852,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         plannedTasks(after.id, 1)[0].deadline.getTime(),
         Date.parse("2027-01-08T00:00:00+09:00"),
       );
-
     });
 
     it("requires an explicit project duration between 1 and 52", async () => {
@@ -2003,7 +1986,6 @@ describe("Project CRUD", { concurrency: false }, () => {
           plans["weekPlan" + week] = Array.from({ length: 20 }, (_, index) =>
             (week + "-" + index).padEnd(100, "가"),
           );
-
         }
 
         const { id } = await create(auth, plans);
@@ -2096,7 +2078,6 @@ describe("Project CRUD", { concurrency: false }, () => {
         plannedTasks(id, 2).map((task) => task.title),
         nextTitles,
       );
-
     });
 
     it("restores individual titles after another field fails", async () => {
@@ -2161,7 +2142,5 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(legacyReports.size, 1);
       assert.equal(taskRows.size, 1);
     });
-
   });
-
 });

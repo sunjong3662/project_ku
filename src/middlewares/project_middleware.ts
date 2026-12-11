@@ -45,8 +45,8 @@ export function requireProjectOwner(
       message:
         "초대와 구성원 관리, 프로젝트 설정·삭제는 소유자만 할 수 있습니다.",
     });
-
   }
+
   next();
 }
 

@@ -72,7 +72,6 @@ describe("Task uploads", () => {
         filename: "작업 결과.txt",
         data: Buffer.from("작업 결과"),
       });
-
     },
   );
 
@@ -125,7 +124,6 @@ describe("Task uploads", () => {
         }),
       { status: 400 },
     );
-
   });
 
   it("reports incomplete multipart forms as invalid input", async () => {
@@ -141,7 +139,6 @@ describe("Task uploads", () => {
       ),
       { status: 400 },
     );
-
   });
 
   it("uses the image bytes for its media type and rejects text", () => {
@@ -160,7 +157,6 @@ describe("Task uploads", () => {
         }),
       { status: 400 },
     );
-
   });
 
   it(
@@ -218,5 +214,4 @@ describe("Task uploads", () => {
       assert.equal(res.statusCode, 404);
     }
   });
-
 });

@@ -9,7 +9,6 @@ if (inviteTrigger?.dataset.openOnLoad === "true") {
     () => inviteTrigger.click(),
     { once: true },
   );
-
 }
 
 document.addEventListener("click", (event) => {
@@ -36,5 +35,4 @@ if (input && button && feedback) {
       feedback.textContent = "링크를 선택했어요. 직접 복사해주세요.";
     }
   });
-
 }

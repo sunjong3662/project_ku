@@ -40,7 +40,6 @@ export function readProfileForm(body: Record<string, unknown>) {
     values,
     errors,
   };
-
 }
 
 type ProfileSource = ProfileFields & {
@@ -56,5 +55,4 @@ export function publicProfile(user: ProfileSource) {
     bio: user.bio || "",
     email: user.email || "",
   };
-
 }

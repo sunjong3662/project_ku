@@ -53,25 +53,27 @@ export const parseTaskUploads: RequestHandler = (req, res, next) => {
         { status: tooLarge ? 413 : 400 },
       ),
     );
-
   });
-
 };
 
 function photoType(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
     return "image/png";
   }
+
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
+
   const header = bytes.toString("latin1", 0, 12);
   if (header.startsWith("GIF87a") || header.startsWith("GIF89a")) {
     return "image/gif";
   }
+
   if (header.startsWith("RIFF") && header.slice(8) === "WEBP") {
     return "image/webp";
   }
+
   return null;
 }
 
@@ -80,11 +82,11 @@ export function readUploadedPhoto(file: Express.Multer.File) {
   if (!contentType) {
     throw Object.assign(new Error("Unsupported image format"), { status: 400 });
   }
+
   return {
     data: file.buffer,
     contentType,
   };
-
 }
 
 export function readUploadedAttachment(file: Express.Multer.File) {
@@ -103,7 +105,6 @@ export function readUploadedAttachment(file: Express.Multer.File) {
     filename,
     data: file.buffer,
   };
-
 }
 
 function setFileHeaders(res: Response, type: string) {
@@ -114,7 +115,6 @@ function setFileHeaders(res: Response, type: string) {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Content-Security-Policy": "default-src 'none'; sandbox",
   });
-
 }
 
 type StoredPhoto = {

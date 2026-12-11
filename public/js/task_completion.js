@@ -27,6 +27,7 @@ function updatePhotoPreview() {
   } else if (photoPreview.getAttribute("src") !== source) {
     photoPreview.src = source;
   }
+
   if (!done) {
     const saveButton = document.getElementById("save-task");
     saveButton.textContent = removePhoto?.checked ? "변경 저장" : "완료 처리";
@@ -66,6 +67,7 @@ function setupFileRemoval(input, removalFlag, onChange) {
   button.addEventListener("click", () => {
     if (input.files.length) input.value = "";
     else if (removalFlag) removalFlag.checked = !removalFlag.checked;
+
     update();
     clearError();
   });
@@ -134,6 +136,7 @@ form.addEventListener("submit", (event) => {
       event.preventDefault();
       Dialog.getOrCreateInstance(reopenDialog).show(event.submitter);
     }
+
     return;
   }
 

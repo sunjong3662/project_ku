@@ -29,6 +29,7 @@ export const loadCurrentUser = async (
     if (!req.session.csrfToken) {
       req.session.csrfToken = randomBytes(32).toString("hex");
     }
+
     res.locals.currentUser = {
       ...user,
       name: user.display_name || user.name,
@@ -71,7 +72,7 @@ export const checkCsrfToken = (
       statusCode: 403,
       message: "요청을 확인할 수 없습니다. 화면을 새로 열고 다시 시도해주세요.",
     });
-
   }
+
   next();
 };

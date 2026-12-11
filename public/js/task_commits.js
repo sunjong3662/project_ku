@@ -68,6 +68,7 @@ if (branch) {
       ) {
         throw new Error();
       }
+
       options.replaceWith(next);
       options = next;
       selected.value = next.dataset.branch;
@@ -96,5 +97,4 @@ if (branch) {
   actions.form.addEventListener("submit", (event) => {
     if (pending) event.preventDefault();
   });
-
 }

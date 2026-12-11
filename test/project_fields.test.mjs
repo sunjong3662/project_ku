@@ -53,6 +53,7 @@ function formFields(fields, { title = "팀 협업 확인", description = "" } = 
     form.append("custom_type", row.type);
     form.append("custom_value", row.value);
   }
+
   return form;
 }
 
@@ -270,7 +271,6 @@ describe("Typed project fields", { concurrency: false }, () => {
             `<option\\s+value="${value}"[^>]*selected[^>]*>\\s*${value ? "참" : "거짓"}\\s*</option>`,
           ),
         );
-
       }
     },
   );
@@ -510,6 +510,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         assert.equal(response.status, 200);
         assert.ok((await response.text()).includes("50000"));
       }
+
       for (const auth of [member, outsider]) {
         assert.equal(
           (await update([field("변경시도", "string", "거부")], auth)).status,
@@ -525,7 +526,6 @@ describe("Typed project fields", { concurrency: false }, () => {
           ).status,
           404,
         );
-
       }
 
       assert.equal(
@@ -579,6 +579,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         assert.ok(html.includes("&lt;img"));
         assert.ok(html.includes("&lt;script"));
       }
+
       const user = fixture.state.users.get(ownerId);
       user.featured_projects = [new mongoose.Types.ObjectId(projectId)];
       const response = await fixture.request(`/profile/${ownerId}`);
@@ -743,8 +744,8 @@ describe("Typed project fields", { concurrency: false }, () => {
           document.validate(),
           `Reject stored field ${row.type}`,
         );
-
       }
+
       const document = new Project({
         owner_id: ownerId,
         title: "스키마 확인",
@@ -762,5 +763,4 @@ describe("Typed project fields", { concurrency: false }, () => {
       assert.equal(document.custom_fields[1].value, false);
     },
   );
-
 });

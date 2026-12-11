@@ -62,7 +62,6 @@ if (fields) {
     row.querySelector("[data-custom-value-hint]").textContent = visibility
       ? "공개 또는 비공개를 선택해주세요."
       : "참 또는 거짓을 선택해주세요.";
-
   }
 
   function prepareValue(row) {
@@ -105,6 +104,7 @@ if (fields) {
       input.maxLength = previous.maxLength > 0 ? previous.maxLength : 300;
       if (type === "number") input.inputMode = "decimal";
     }
+
     input.value = value;
     if (input.value !== value) {
       input.type = "text";
@@ -151,6 +151,7 @@ if (fields) {
       input.id = `customField${name}${index}`;
       row.querySelector(`[data-custom-${name}-label]`).htmlFor = input.id;
     }
+
     const hint = row.querySelector("[data-custom-value-hint]");
     hint.id = `customFieldHint${index}`;
     row

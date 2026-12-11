@@ -10,11 +10,12 @@ export function setupTaskPlan(editor) {
 
   function appendTitle(title) {
     const item = template.content.firstElementChild.cloneNode(true);
-    item.querySelector("[data-title]").textContent = title;
     const value = item.querySelector("input");
+    const remove = item.querySelector("[data-remove]");
+
+    item.querySelector("[data-title]").textContent = title;
     value.name = fieldName;
     value.value = title;
-    const remove = item.querySelector("[data-remove]");
     remove.setAttribute("aria-label", title + " 삭제");
     list.append(item);
   }
@@ -24,9 +25,11 @@ export function setupTaskPlan(editor) {
     list.hidden = count === 0;
     draft.required = count === 0;
     draft.disabled = count >= limit;
+
     const blankTitle = !count && draft.value && !draft.value.trim();
     draft.setCustomValidity(blankTitle ? "작업 제목을 입력해주세요." : "");
     add.disabled = draft.disabled || !draft.value.trim();
+
     const firstRemove = list.querySelector("[data-remove]");
     if (firstRemove) firstRemove.disabled = count === 1;
   }
@@ -38,7 +41,9 @@ export function setupTaskPlan(editor) {
     appendTitle(title);
     draft.value = "";
     updateControls();
-    status.textContent = title + " 추가됨. 총 " + list.childElementCount + "개.";
+    status.textContent =
+      title + " 추가됨. 총 " + list.childElementCount + "개.";
+
     if (draft.disabled) {
       list.lastElementChild.querySelector("button").focus();
     } else {
@@ -76,15 +81,19 @@ export function setupTaskPlan(editor) {
     const item = button.closest("li");
     const nextItem = item.nextElementSibling ?? item.previousElementSibling;
     const title = item.querySelector("input").value;
+
     item.remove();
     updateControls();
-    status.textContent = title + " 삭제됨. 총 " + list.childElementCount + "개.";
+    status.textContent =
+      title + " 삭제됨. 총 " + list.childElementCount + "개.";
+
     (nextItem?.querySelector("button:enabled") ?? draft).focus();
   });
 
   draft.form.addEventListener("submit", () => {
     if (!draft.matches(":disabled")) addDraft();
   });
+
 }
 
 document.querySelectorAll("[data-task-plan]").forEach(setupTaskPlan);

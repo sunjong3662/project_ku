@@ -1,5 +1,34 @@
 <%
+  const isEdit = mode === 'edit';
+  const pageTitle = isEdit ? '프로젝트 수정' : '프로젝트 만들기';
+  const formAction = isEdit ? '/project/' + project._id : '/project';
+  const cancelPath = isEdit ? formAction : '/projects';
+  const titleHelp = errors.title ? 'titleHelp titleError' : 'titleHelp';
+  const descriptionHelp = errors.description
+    ? 'descriptionHelp descriptionError' : 'descriptionHelp';
+
+  const weeksHelp = errors.totalWeeks ? 'weeksHelp weeksError' : 'weeksHelp';
+  const customFieldsHelp = errors.custom_fields
+    ? 'customFieldsHelp customFieldsError' : 'customFieldsHelp';
+
+  const emptyField = {
+    label: '',
+    type: 'string',
+    value: '',
+  };
+
+  const customFields = values.custom_fields?.length
+    ? values.custom_fields : [emptyField];
+
   const fieldClass = error => error ? 'is-invalid' : '';
+  const selectedRepo = values.git_repo;
+  const hasSelectedRepo = repos.some(repo => repo.full_name === selectedRepo);
+  const repoError = errors.git_repo;
+  const repoClass = fieldClass(repoError);
+  const repoDescription = [
+    repoNotice && 'repoNotice',
+    repoError && 'repoSelectionError',
+  ].filter(Boolean).join(' ');
 
   const fieldIds = {
     title: 'projectTitle',
@@ -10,23 +39,78 @@
   };
 
 %>
-<%- include('../partials/header', { activePage: mode === 'create' ? 'create' : 'projects' }) %>
-<nav aria-label="현재 위치">
-  <ol class="breadcrumb mb-5">
-    <li class="breadcrumb-item">
-      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
-        href="/projects">내 프로젝트들</a>
-    </li>
-    <li class="breadcrumb-divider" aria-hidden="true"></li>
-    <li class="breadcrumb-item" aria-current="page">
-      <span class="breadcrumb-link active px-3 sm:px-4">
-        <%= mode === 'edit' ? '프로젝트 수정' : '프로젝트 만들기' %>
-      </span>
-    </li>
-  </ol>
-</nav>
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-6">
-  <h1 class="h3 mb-1"><%= mode === 'edit' ? '프로젝트 수정' : '프로젝트 만들기' %></h1>
+<% function renderWeek(week, titles) {
+  const fieldName = 'weekPlan' + week;
+  const helpId = fieldName + 'Help';
+  const errorId = fieldName + 'Error';
+  const error = errors[fieldName];
+  const describedBy = error ? helpId + ' ' + errorId : helpId;
+  const limit = 20;
+%>
+<fieldset>
+  <div data-task-plan data-limit="<%= limit %>">
+    <label for="<%= fieldName %>" class="form-label">
+      <span data-week-number><%= week %></span>주차 작업 계획 (필수)
+    </label>
+    <div class="d-flex align-items-start gap-3">
+      <input type="text" class="form-control<%= error ? ' is-invalid' : '' %>"
+        id="<%= fieldName %>" name="<%= fieldName %>" data-draft
+        maxlength="100" placeholder="작업 제목" value="<%= titles[0] ?? '' %>"
+        aria-invalid="<%= !!error %>" aria-describedby="<%= describedBy %>">
+      <button type="button" class="btn-outline theme-primary flex-shrink-0"
+        data-add hidden><span aria-hidden="true">+</span> 추가</button>
+    </div>
+    <p class="form-text mt-3 mb-0" id="<%= helpId %>">
+      작업을 1개 이상 <%= limit %>개 이하로 추가해주세요. 제목은 100자까지 입력할 수 있습니다.
+    </p>
+    <% if (error) { %>
+    <p class="invalid-feedback d-block mt-1 mb-0" id="<%= errorId %>">
+      <%= error %>
+    </p>
+    <% } %>
+
+    <details class="mt-3" data-extra-fields
+      <%= titles.length > 1 ? 'open' : '' %>>
+      <summary>작업 더 입력하기</summary>
+      <div class="d-grid gap-3 mt-3">
+        <% for (let i = 1; i < limit; i++) { %>
+        <label class="form-label mb-0">
+          작업 <%= i + 1 %>
+          <input class="form-control" type="text" name="<%= fieldName %>"
+            maxlength="100" value="<%= titles[i] ?? '' %>">
+        </label>
+        <% } %>
+      </div>
+    </details>
+
+    <ul class="list-group mt-3" aria-label="추가한 작업" data-titles hidden></ul>
+    <template>
+      <li class="list-group-item d-flex align-items-center gap-3">
+        <span class="text-break flex-grow-1" data-title></span>
+        <input type="hidden" name="<%= fieldName %>">
+        <button type="button"
+          class="btn-outline theme-secondary btn-sm flex-shrink-0"
+          data-remove>삭제</button>
+      </li>
+    </template>
+    <span class="visually-hidden" role="status" data-status></span>
+  </div>
+</fieldset>
+<% } %>
+<%- include('../partials/header', {
+  activePage: mode === 'create' ? 'create' : 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    { label: pageTitle },
+  ],
+}) %>
+<div
+  class="d-flex flex-wrap align-items-center justify-content-between
+    gap-4 mb-6">
+  <h1 class="h3 mb-1"><%= pageTitle %></h1>
 </div>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
@@ -34,21 +118,25 @@
       <div class="card-header px-5 md:px-7">프로젝트 정보</div>
       <div class="card-body p-5 md:p-7">
         <% if (error) { %>
-        <div class="alert theme-danger" role="alert" id="projectFormErrors" tabindex="-1">
+        <div class="alert theme-danger" role="alert" id="projectFormErrors"
+          tabindex="-1">
           <p class="mb-3">입력 내용을 확인해주세요.</p>
           <ul class="mb-0">
             <% Object.entries(errors).forEach(([field, message]) => { %>
             <li>
-              <a class="alert-link d-inline-block max-w-100 text-break rounded-2"
+              <a class="alert-link d-inline-block max-w-100
+                text-break rounded-2"
                 href="#<%= fieldIds[field] ?? field %>"><%= message %></a>
             </li>
             <% }); %>
           </ul>
         </div>
         <% } %>
-        <form action="<%= mode === 'edit' ? '/project/' + project._id : '/project' %>" method="post">
+        <form
+          action="<%= formAction %>"
+          method="post">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <% if (mode === 'edit') { %>
+          <% if (isEdit) { %>
           <input type="hidden" name="_method" value="PUT" />
           <% } %>
           <div class="mb-5 md:mb-7">
@@ -58,14 +146,19 @@
                 id="projectTitle" name="title" type="text" placeholder="프로젝트명"
                 value="<%= values.title %>" maxlength="100" required
                 aria-invalid="<%= !!errors.title %>"
-                aria-describedby="titleHelp<%= errors.title ? ' titleError' : '' %>" />
+                aria-describedby="<%= titleHelp %>" />
             </div>
             <% if (errors.title) { %>
-            <p class="invalid-feedback d-block mb-1" id="titleError"><%= errors.title %></p>
+            <p class="invalid-feedback d-block mb-1" id="titleError">
+              <%= errors.title %>
+            </p>
             <% } %>
-            <div class="form-text d-flex justify-content-between gap-5" id="titleHelp">
+            <div class="form-text d-flex justify-content-between gap-5"
+              id="titleHelp">
               <span>100자 이하로 입력해주세요.</span>
-              <span class="text-nowrap" data-count-for="projectTitle"><%= values.title.length %>/100</span>
+              <span class="text-nowrap" data-count-for="projectTitle">
+                <%= values.title.length %>/100
+              </span>
             </div>
           </div>
           <div class="mb-5 md:mb-7">
@@ -75,43 +168,156 @@
                 class="form-control <%= fieldClass(errors.description) %>"
                 placeholder="프로젝트 설명" maxlength="2000"
                 aria-invalid="<%= !!errors.description %>"
-                aria-describedby="descriptionHelp<%= errors.description ? ' descriptionError' : '' %>"><%= values.description %></textarea>
+                aria-describedby="<%= descriptionHelp %>"
+              ><%= values.description %></textarea>
             </div>
             <% if (errors.description) { %>
-            <p class="invalid-feedback d-block mb-1" id="descriptionError"><%= errors.description %></p>
+            <p class="invalid-feedback d-block mb-1" id="descriptionError">
+              <%= errors.description %>
+            </p>
             <% } %>
-            <div class="form-text d-flex justify-content-between gap-5" id="descriptionHelp">
+            <div class="form-text d-flex justify-content-between gap-5"
+              id="descriptionHelp">
               <span>목표와 만들 내용을 적어두세요.</span>
-              <span class="text-nowrap" data-count-for="projectDescription"><%= values.description.length %>/2000</span>
+              <span class="text-nowrap" data-count-for="projectDescription">
+                <%= values.description.length %>/2000
+              </span>
             </div>
           </div>
-          <%- include('../partials/repository_select', { fieldClass }) %>
-          <fieldset class="min-w-0 mb-7" id="projectCustomFields" tabindex="-1" data-project-fields data-limit="<%= fieldLimits.count %>" aria-describedby="customFieldsHelp<%= errors.custom_fields ? ' customFieldsError' : '' %>">
-            <legend class="h5">추가 항목 (선택)</legend>
-            <p class="form-text" id="customFieldsHelp">프로젝트에 필요한 정보를 이름·자료형·값으로 추가하세요. 최대 <%= fieldLimits.count %>개이며, 값은 나중에 입력해도 됩니다.</p>
-            <% if (errors.custom_fields) { %><p class="invalid-feedback d-block" id="customFieldsError"><%= errors.custom_fields %></p><% } %>
+          <div class="mb-5 md:mb-7">
+            <label id="repositoryLabel" for="git_repo" class="form-label">
+              GitHub 저장소
+            </label>
+            <div class="position-relative">
+              <select id="git_repo" name="git_repo"
+                class="form-control <%= repoClass %>"
+                aria-invalid="<%= !!repoError %>"
+                <% if (repoDescription) { %>
+                  aria-describedby="<%= repoDescription %>"
+                <% } %>>
+                <option value="">연결 안 함</option>
+                <% if (selectedRepo && !hasSelectedRepo) { %>
+                <option value="<%= selectedRepo %>" selected><%=
+                  selectedRepo
+                %></option>
+                <% } %>
+                <% repos.forEach(repo => { %>
+                <option value="<%= repo.full_name %>"
+                  <%= selectedRepo === repo.full_name ? 'selected' : '' %>>
+                  <%= repo.full_name %>
+                </option>
+                <% }) %>
+              </select>
+              <template id="repositoryCombobox">
+                <div class="combobox" data-bs-toggle="combobox"
+                  data-bs-name="git_repo">
+                  <input id="git_repo" type="text"
+                    class="form-control combobox-input <%= repoClass %>"
+                    placeholder="저장소 검색 또는 선택" autocomplete="off"
+                    aria-invalid="<%= !!repoError %>"
+                    <% if (repoDescription) { %>
+                      aria-describedby="<%= repoDescription %>"
+                    <% } %>>
+                </div>
+                <div class="menu w-100" aria-labelledby="repositoryLabel"></div>
+              </template>
+            </div>
+            <% if (repoNotice) { %>
+            <p class="alert theme-danger mt-3 mb-0" id="repoNotice" role="alert">
+              <%= repoNotice %>
+            </p>
+            <% } %>
+            <% if (repoError) { %>
+            <p class="invalid-feedback d-block mt-3 mb-0"
+              id="repoSelectionError">
+              <%= repoError %>
+            </p>
+            <% } %>
+          </div>
+          <fieldset class="min-w-0 mb-7" id="projectCustomFields" tabindex="-1"
+            data-project-fields data-limit="<%= fieldLimits.count %>"
+            aria-describedby="<%= customFieldsHelp %>">
+            <legend class="h5">추가 필드 (선택)</legend>
+            <p class="form-text" id="customFieldsHelp">
+              프로젝트에 필요한 정보를 이름·자료형·값으로 추가하세요.
+              최대 <%= fieldLimits.count %>개이며, 값은 나중에 입력해도 됩니다.
+            </p>
+            <% if (errors.custom_fields) { %>
+              <p class="invalid-feedback d-block" id="customFieldsError">
+                <%= errors.custom_fields %>
+              </p>
+            <% } %>
             <input type="hidden" name="custom_fields_present" value="1" />
             <div class="vstack gap-4" data-custom-field-list>
-              <% const customFields = values.custom_fields?.length ? values.custom_fields : [{ label: '', type: 'string', value: '' }]; %>
               <% customFields.forEach((field, index) => { %>
-              <%- include('../partials/project_field_inputs', { field, index, fieldTypes, fieldLimits, hasFieldError: !!errors.custom_fields }) %>
+                <%- include('../partials/project_field_inputs', {
+                  field,
+                  index,
+                  hasFieldError: !!errors.custom_fields,
+                }) %>
               <% }); %>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-3 mt-4">
-              <button class="btn-outline theme-secondary btn-sm" type="button" data-add-custom-field hidden>항목 추가</button>
-              <span class="form-text" data-custom-field-count role="status" aria-live="polite"></span>
+              <button class="btn-outline theme-secondary btn-sm" type="button"
+                data-add-custom-field hidden>필드 추가</button>
+              <span class="form-text" data-custom-field-count role="status"
+                aria-live="polite"></span>
             </div>
-            <noscript><p class="form-text">추가 항목을 더 만들거나 지우려면 JavaScript를 켜주세요. 이름과 값을 모두 비우면 저장할 때 제외됩니다.</p></noscript>
+            <noscript>
+              <p class="form-text">
+                필드를 더 만들거나 지우려면 JavaScript를 켜주세요. 이름과 값을 모두 비우면 저장할 때 제외됩니다.
+              </p>
+            </noscript>
             <template data-custom-field-template>
-              <%- include('../partials/project_field_inputs', { field: { label: '', type: 'string', value: '' }, index: 'new', fieldTypes, fieldLimits, hasFieldError: false }) %>
+              <%- include('../partials/project_field_inputs', {
+                field: emptyField,
+                index: 'new',
+                hasFieldError: false,
+              }) %>
             </template>
           </fieldset>
           <% if (mode === 'create') { %>
-          <%- include('../partials/project_week_plans', { fieldClass }) %>
+          <div class="border-top pt-5 md:pt-7 mb-5 md:mb-7" data-project-weeks>
+            <label for="totalWeeks" class="form-label">총 주차 수 (필수)</label>
+            <div class="d-flex align-items-start gap-3">
+              <input type="number"
+                class="form-control <%= fieldClass(errors.totalWeeks) %>"
+                id="totalWeeks" name="totalWeeks"
+                min="1" max="<%= maxProjectWeeks %>"
+                value="<%= values.totalWeeks %>" required
+                aria-invalid="<%= !!errors.totalWeeks %>"
+                aria-describedby="<%= weeksHelp %>">
+              <button type="submit"
+                class="btn-outline theme-secondary flex-shrink-0"
+                name="prepareWeeks" value="1" formnovalidate>주차 적용</button>
+            </div>
+            <p id="weeksHelp" class="form-text mt-3 mb-0">
+              1주부터 <%= maxProjectWeeks %>주까지 설정할 수 있습니다.
+              첫 마감은 다음 주 같은 요일의 자정(한국 시간)이며 이후 매주 같은 시각에 마감됩니다.
+            </p>
+            <% if (errors.totalWeeks) { %>
+            <p id="weeksError" class="invalid-feedback d-block mt-1 mb-0">
+              <%= errors.totalWeeks %>
+            </p>
+            <% } %>
+            <div class="d-grid gap-5 mt-5" data-weeks>
+              <% values.weekPlans.forEach((titles, i) => {
+                renderWeek(i + 1, titles);
+              }); %>
+            </div>
+            <template data-week-template>
+              <% renderWeek(0, []); %>
+            </template>
+          </div>
           <% } %>
           <div class="d-flex align-items-center gap-3 flex-wrap">
-            <button class="btn-solid theme-primary" type="submit"><%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %></button>
-            <a class="btn-outline theme-secondary" href="<%= mode === 'edit' ? '/project/' + project._id : '/projects' %>">취소</a>
+            <button class="btn-solid theme-primary" type="submit">
+              <%= mode === 'edit' ? '수정 저장' : '프로젝트 생성' %>
+            </button>
+            <a class="btn-outline theme-secondary"
+              href="<%= cancelPath %>">
+              취소
+            </a>
           </div>
         </form>
       </div>
@@ -121,5 +327,5 @@
 <% if (mode === 'create') { %>
 <script type="module" src="/js/project_week_plans.js"></script>
 <% } %>
-<script type="module" src="/js/project-form.js"></script>
+<script type="module" src="/js/project_form.js"></script>
 <%- include('../partials/footer') %>

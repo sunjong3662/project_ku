@@ -1,4 +1,5 @@
 import { Combobox } from "/vendor/bootstrap/js/bootstrap.bundle.min.js";
+import { enhanceCombobox, removeCombobox } from "./combobox.js";
 
 const select = document.getElementById("git_repo");
 const template = document.getElementById("repositoryCombobox");
@@ -34,6 +35,7 @@ document.querySelectorAll("[data-count-for]").forEach((counter) => {
 document.getElementById("projectFormErrors")?.focus();
 
 const fields = document.querySelector("[data-project-fields]");
+
 if (fields) {
   const list = fields.querySelector("[data-custom-field-list]");
   const template = fields.querySelector("[data-custom-field-template]");
@@ -42,35 +44,62 @@ if (fields) {
   const limit = Number(fields.dataset.limit);
   let nextId = list.children.length;
 
-  function updateBooleanText(row) {
-    if (row.querySelector("[data-custom-type-input]").value !== "boolean") return;
-    const visibility = row.querySelector("[data-custom-label-input]").value.trim() === "공개 여부";
-    const labels = visibility ? ["공개", "비공개"] : ["참", "거짓"];
+  function updateBooleanText(row, initialize = false) {
     const input = row.querySelector("[data-custom-value-input]");
-    for (const option of input.options) {
-      if (option.value === "true") option.textContent = labels[0];
-      if (option.value === "false") option.textContent = labels[1];
-    }
+    if (!(input instanceof HTMLSelectElement)) return;
+
+    const visibility =
+      row.querySelector("[data-custom-label-input]").value.trim() ===
+      "공개 여부";
+
+    const [yes, no] = visibility ? ["공개", "비공개"] : ["참", "거짓"];
+    const trueOption = input.querySelector('option[value="true"]');
+    if (!initialize && trueOption.label === yes) return;
+
+    trueOption.textContent = yes;
+    input.querySelector('option[value="false"]').textContent = no;
+    enhanceCombobox(input);
     row.querySelector("[data-custom-value-hint]").textContent = visibility
       ? "공개 또는 비공개를 선택해주세요."
       : "참 또는 거짓을 선택해주세요.";
+
   }
 
   function prepareValue(row) {
     const type = row.querySelector("[data-custom-type-input]").value;
     const previous = row.querySelector("[data-custom-value-input]");
+    if (type === "boolean" && previous instanceof HTMLSelectElement) return;
+
     const value = previous.value;
-    const input = document.createElement(type === "boolean" ? "select" : "input");
+    const input = document.createElement(
+      type === "boolean" ? "select" : "input",
+    );
+
     input.className = "form-control";
     input.name = "custom_value";
     input.id = previous.id;
     input.dataset.customValueInput = "";
-    input.setAttribute("aria-invalid", previous.getAttribute("aria-invalid") || "false");
-    input.setAttribute("aria-describedby", previous.getAttribute("aria-describedby"));
+    input.setAttribute(
+      "aria-invalid",
+      previous.getAttribute("aria-invalid") || "false",
+    );
+
+    input.setAttribute(
+      "aria-describedby",
+      previous.getAttribute("aria-describedby"),
+    );
+
     if (type === "boolean") {
-      input.append(new Option("미입력", ""), new Option("참", "true"), new Option("거짓", "false"));
-      if (!["", "true", "false"].includes(value))
+      input.dataset.combobox = "";
+      input.append(
+        new Option("미입력", ""),
+        new Option("참", "true"),
+        new Option("거짓", "false"),
+      );
+
+      if (!["", "true", "false"].includes(value)) {
         input.add(new Option("입력값 확인: " + value, value));
+      }
     } else {
       input.type = type === "date" ? "date" : "text";
       input.maxLength = previous.maxLength > 0 ? previous.maxLength : 300;
@@ -82,16 +111,21 @@ if (fields) {
       input.type = "text";
       input.value = value;
     }
-    row.querySelector("[data-custom-value-control]").replaceChildren(input);
+
+    if (previous instanceof HTMLSelectElement) removeCombobox(previous);
+    previous.replaceWith(input);
+    const hints = {
+      number: "0, 음수, 소수를 입력할 수 있습니다.",
+      boolean: "참 또는 거짓을 선택해주세요.",
+      date: "날짜를 YYYY-MM-DD 형식으로 입력해주세요.",
+    };
+
     row.querySelector("[data-custom-value-hint]").textContent =
-      type === "number"
-        ? "0, 음수, 소수를 입력할 수 있습니다."
-        : type === "boolean"
-          ? "참 또는 거짓을 선택해주세요."
-          : type === "date"
-            ? "날짜를 YYYY-MM-DD 형식으로 입력해주세요."
-            : `${input.maxLength}자 이하로 입력해주세요.`;
-    updateBooleanText(row);
+      Object.hasOwn(hints, type)
+        ? hints[type]
+        : `${input.maxLength}자 이하로 입력해주세요.`;
+
+    if (type === "boolean") updateBooleanText(row, true);
   }
 
   function updateRows() {
@@ -100,8 +134,9 @@ if (fields) {
       row.querySelector("[data-custom-field-number]").textContent = index + 1;
       const removeButton = row.querySelector("[data-remove-custom-field]");
       removeButton.hidden = false;
-      removeButton.setAttribute("aria-label", `항목 ${index + 1} 삭제`);
+      removeButton.setAttribute("aria-label", `필드 ${index + 1} 삭제`);
     });
+
     addButton.disabled = rows.length >= limit;
     counter.textContent = `${rows.length}/${limit}개`;
   }
@@ -119,34 +154,47 @@ if (fields) {
     }
     const hint = row.querySelector("[data-custom-value-hint]");
     hint.id = `customFieldHint${index}`;
-    row.querySelector("[data-custom-value-input]").setAttribute("aria-describedby", hint.id);
+    row
+      .querySelector("[data-custom-value-input]")
+      .setAttribute("aria-describedby", hint.id);
+
     list.append(row);
+    enhanceCombobox(row.querySelector("[data-custom-type-input]"));
     prepareValue(row);
     updateRows();
     return row;
   }
 
   list.addEventListener("input", (event) => {
-    if (event.target.matches("[data-custom-label-input]"))
+    if (event.target.matches("[data-custom-label-input]")) {
       updateBooleanText(event.target.closest("[data-custom-field-row]"));
+    }
   });
+
   list.addEventListener("change", (event) => {
-    if (event.target.matches("[data-custom-type-input]"))
+    if (event.target.matches("[data-custom-type-input]")) {
       prepareValue(event.target.closest("[data-custom-field-row]"));
+    }
   });
+
   list.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove-custom-field]");
     if (!button) return;
     const row = button.closest("[data-custom-field-row]");
     const next = row.nextElementSibling || row.previousElementSibling;
+    row.querySelectorAll("select[data-combobox]").forEach(removeCombobox);
     row.remove();
     const focusRow = next || addRow();
     updateRows();
     focusRow.querySelector("[data-custom-label-input]").focus();
   });
+
   addButton.addEventListener("click", () => {
-    if (list.children.length < limit) addRow().querySelector("[data-custom-label-input]").focus();
+    if (list.children.length < limit) {
+      addRow().querySelector("[data-custom-label-input]").focus();
+    }
   });
+
   [...list.children].forEach(prepareValue);
   addButton.hidden = false;
   updateRows();

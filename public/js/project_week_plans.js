@@ -34,6 +34,7 @@ function syncWeeks() {
     group.hidden = index >= total;
     group.disabled = group.hidden;
   });
+
 }
 
 count.addEventListener("input", syncWeeks);

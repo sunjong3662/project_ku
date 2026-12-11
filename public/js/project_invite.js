@@ -4,13 +4,20 @@ const feedback = document.querySelector("[data-invite-feedback]");
 const inviteTrigger = document.querySelector("[data-open-invite]");
 
 if (inviteTrigger?.dataset.openOnLoad === "true") {
-  document.addEventListener("DOMContentLoaded", () => inviteTrigger.click(), { once: true });
+  document.addEventListener(
+    "DOMContentLoaded",
+    () => inviteTrigger.click(),
+    { once: true },
+  );
+
 }
 
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
+
   const cancel = event.target.closest("[data-close-confirmation]");
   if (!cancel) return;
+
   const confirmation = cancel.closest("details");
   if (confirmation) {
     confirmation.open = false;
@@ -29,4 +36,5 @@ if (input && button && feedback) {
       feedback.textContent = "링크를 선택했어요. 직접 복사해주세요.";
     }
   });
+
 }

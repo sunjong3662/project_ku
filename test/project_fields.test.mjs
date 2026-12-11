@@ -597,28 +597,47 @@ describe("Typed project fields", { concurrency: false }, () => {
   );
 
   it(
-    "shows added and removed fields when members revisit the project",
+    "lists fields below the start date in saved order when members revisit",
     async () => {
+      savedProject().total_weeks = 2;
       const member = await joinMember();
-      const openProject = async () => {
+      const openDetails = async () => {
         const response = await fixture.request(
           projectPath,
           { cookie: member.cookie },
         );
 
         assert.equal(response.status, 200);
-        return response.text();
+        const html = await response.text();
+        const details = html.match(
+          /<dl\b[^>]*aria-label="프로젝트 세부 정보"[^>]*>([\s\S]*?)<\/dl>/,
+        );
+
+        assert.ok(details);
+        return details[1];
       };
 
-      assert.doesNotMatch(await openProject(), /id="projectFieldsTitle"/);
-      assert.equal((await update([field("비용", "number", 0)])).status, 303);
+      const labels = (details) =>
+        Array.from(details.matchAll(/<dt>(.*?)<\/dt>/g), (match) => match[1]);
+
+      const baseLabels = ["총 기간", "시작일"];
+      assert.deepEqual(labels(await openDetails()), baseLabels);
+      const fields = [
+        field("비용", "number", 0),
+        field("담당 팀", "string", "개발팀"),
+      ];
+
+      assert.equal((await update(fields)).status, 303);
+      const details = await openDetails();
+      assert.deepEqual(labels(details), [...baseLabels, "비용", "담당 팀"]);
+      assert.match(details, /<dt>비용<\/dt>\s*<dd[^>]*>\s*0\s*<\/dd>/);
       assert.match(
-        await openProject(),
-        /<dt>비용<\/dt>\s*<dd[^>]*>\s*0\s*<\/dd>/,
+        details,
+        /<dt>담당 팀<\/dt>\s*<dd[^>]*>\s*개발팀\s*<\/dd>/,
       );
 
       assert.equal((await update([])).status, 303);
-      assert.doesNotMatch(await openProject(), /id="projectFieldsTitle"/);
+      assert.deepEqual(labels(await openDetails()), baseLabels);
     },
   );
 

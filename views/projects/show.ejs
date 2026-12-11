@@ -33,34 +33,6 @@
 <% if (notice) { %>
 <div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
-<% if (project.custom_fields?.length) { %>
-<section class="card card-body mb-5" aria-labelledby="projectFieldsTitle">
-  <h2 class="h5" id="projectFieldsTitle">추가 필드</h2>
-  <dl class="row row-cols-1 sm:row-cols-2 g-4 mb-0">
-    <% for (const field of project.custom_fields) { %>
-    <%
-      const empty = field.value == null || field.value === '';
-      let value = field.value;
-      if (empty) {
-        value = '미입력';
-      } else if (field.type === 'boolean') {
-        const visibility = field.label.trim() === '공개 여부';
-        const [yes, no] = visibility ? ['공개', '비공개'] : ['참', '거짓'];
-        value = field.value ? yes : no;
-      } else if (field.type === 'date') {
-        value = new Date(field.value).toISOString().slice(0, 10);
-      }
-    %>
-    <div class="text-break">
-      <dt><%= field.label %></dt>
-      <dd class="mb-0 <%= empty ? 'fg-secondary' : '' %>">
-        <%- include('../partials/multiline_text', { text: value }) %>
-      </dd>
-    </div>
-    <% } %>
-  </dl>
-</section>
-<% } %>
 <div class="row g-5 align-items-start">
   <div class="xl:col-8 min-w-0">
     <section class="card" aria-labelledby="weeklyTasksTitle">
@@ -143,7 +115,7 @@
         href="/project/<%= project._id %>/edit">저장소 연결하기</a><% } %>
       <% } %>
     </section>
-    <dl class="list-group fs-sm">
+    <dl class="list-group fs-sm" aria-label="프로젝트 세부 정보">
       <% if (project.total_weeks) { %>
       <div class="list-group-item d-flex justify-content-between gap-3">
         <dt>총 기간</dt>
@@ -158,6 +130,28 @@
           </time>
         </dd>
       </div>
+      <% for (const field of project.custom_fields ?? []) { %>
+        <%
+          const empty = field.value == null || field.value === '';
+          let value = field.value;
+          if (empty) {
+            value = '미입력';
+          } else if (field.type === 'boolean') {
+            const visibility = field.label.trim() === '공개 여부';
+            const [yes, no] = visibility ? ['공개', '비공개'] : ['참', '거짓'];
+            value = field.value ? yes : no;
+          } else if (field.type === 'date') {
+            value = new Date(field.value).toISOString().slice(0, 10);
+          }
+        %>
+        <div class="list-group-item d-flex justify-content-between gap-3
+          text-break">
+          <dt><%= field.label %></dt>
+          <dd class="mb-0 min-w-0 text-end<%= empty ? ' fg-secondary' : '' %>">
+            <%- include('../partials/multiline_text', { text: value }) %>
+          </dd>
+        </div>
+      <% } %>
     </dl>
     <% if (isOwner) { %><details class="card p-4 d-block">
       <summary class="fg-danger">프로젝트 삭제</summary>

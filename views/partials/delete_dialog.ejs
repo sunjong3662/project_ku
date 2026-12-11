@@ -1,0 +1,25 @@
+<button class="btn-outline theme-danger align-self-start" type="button"
+  data-bs-toggle="dialog" data-bs-target="#<%= dialogId %>"
+  commandfor="<%= dialogId %>" command="show-modal"
+  aria-haspopup="dialog"><%= label %></button>
+<dialog class="dialog dialog-slide-down" id="<%= dialogId %>"
+  aria-labelledby="<%= dialogId %>-title"
+  aria-describedby="<%= dialogId %>-description">
+  <div class="dialog-header">
+    <h2 class="dialog-title" id="<%= dialogId %>-title"><%= label %></h2>
+    <button class="btn-close" type="button" aria-label="닫기"
+      data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+      command="request-close"></button>
+  </div>
+  <div class="dialog-body" id="<%= dialogId %>-description">
+    <p>‘<strong class="text-break"><%= itemTitle %></strong>’ 삭제를 진행할까요?</p>
+    <p class="fg-secondary mb-0"><%= warning %></p>
+  </div>
+  <form class="dialog-footer" method="post" action="<%= path %>?_method=DELETE">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="btn-outline theme-secondary" type="button"
+      data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+      command="request-close" autofocus>취소</button>
+    <button class="btn-solid theme-danger" type="submit">삭제 확인</button>
+  </form>
+</dialog>

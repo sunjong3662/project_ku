@@ -1333,6 +1333,7 @@ describe("Task HTTP routes", () => {
     const html = await detail.text();
 
     assert.ok(!html.includes(deleteAction));
+    assert.doesNotMatch(html, /taskDeleteDialog/);
     assert.match(html, /하나만 남아/);
 
     for (const [method, path] of [
@@ -1355,9 +1356,29 @@ describe("Task HTTP routes", () => {
       is_done: true,
     });
 
-    const updated = await request(url, { cookie });
+    const updated = await taskDetail(cookie);
+    const dialogPattern =
+      /<dialog\b[^>]*id="taskDeleteDialog"[^>]*>[\s\S]*?<\/dialog>/;
 
-    assert.ok((await updated.text()).includes(deleteAction));
+    const dialog = updated.match(dialogPattern)?.[0];
+    assert.ok(dialog);
+    const outside = updated.replace(dialog, "");
+    const trigger = outside.match(/<button\b[^>]*#taskDeleteDialog"[^>]*>/);
+    assert.ok(trigger);
+    assert.match(trigger[0], /type="button"/);
+    assert.match(trigger[0], /data-bs-toggle="dialog"/);
+    assert.ok(!outside.includes(deleteAction));
+
+    const cancel = dialog.match(/<button\b[^>]*>\s*취소\s*<\/button>/)?.[0];
+    assert.ok(cancel);
+    assert.match(cancel, /type="button"/);
+    assert.match(cancel, /data-bs-dismiss="dialog"/);
+
+    const form = dialog.match(/<form\b[^>]*>[\s\S]*?<\/form>/)?.[0];
+    assert.ok(form?.includes(`action="${deleteAction}"`));
+    assert.match(form, /method="post"/);
+    assert.ok(form.includes(`name="_csrf" value="${csrf}"`));
+    assert.match(form, /<button\b[^>]*type="submit"[^>]*>/);
 
     const deleted = await request(deleteAction, {
       cookie,

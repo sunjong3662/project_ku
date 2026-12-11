@@ -1341,6 +1341,39 @@ describe("Project CRUD", { concurrency: false }, () => {
     },
   );
 
+  it("offers project deletion only inside the confirmation dialog", async () => {
+    const auth = await authenticated();
+    const projectPath = `/project/${seed()._id}`;
+    const response = await request(projectPath, { cookie: auth.cookie });
+    assert.equal(response.status, 200);
+
+    const html = await response.text();
+    const dialogPattern =
+      /<dialog\b[^>]*id="projectDeleteDialog"[^>]*>[\s\S]*?<\/dialog>/;
+
+    const dialog = html.match(dialogPattern)?.[0];
+    assert.ok(dialog);
+
+    const outside = html.replace(dialog, "");
+    const trigger = outside.match(/<button\b[^>]*#projectDeleteDialog"[^>]*>/);
+    assert.ok(trigger);
+    assert.match(trigger[0], /type="button"/);
+    assert.match(trigger[0], /data-bs-toggle="dialog"/);
+
+    const action = `action="${projectPath}?_method=DELETE"`;
+    const form = dialog.match(/<form\b[^>]*>[\s\S]*?<\/form>/)?.[0];
+    assert.ok(form?.includes(action));
+    assert.ok(!outside.includes(action));
+    assert.match(form, /method="post"/);
+    assert.ok(form.includes(`name="_csrf" value="${auth.csrf}"`));
+    assert.match(form, /<button\b[^>]*type="submit"[^>]*>/);
+
+    const cancel = dialog.match(/<button\b[^>]*>\s*취소\s*<\/button>/)?.[0];
+    assert.ok(cancel);
+    assert.match(cancel, /type="button"/);
+    assert.match(cancel, /data-bs-dismiss="dialog"/);
+  });
+
   it(
     "requires the form CSRF token when overriding the request method",
     async () => {

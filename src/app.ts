@@ -85,13 +85,6 @@ app.use(express.json({ limit: "64kb" }));
     res.redirect(req.session.userId ? "/projects" : "/login"),
   );
 
-  app.get("/login", (req, res) => {
-    if (req.session.userId) {
-      return res.redirect("/projects");
-    }
-    res.render("login", { title: "로그인" });
-  });
-
   app.use(authRouter);
   app.use(taskRouter);
   app.use(projectRouter);

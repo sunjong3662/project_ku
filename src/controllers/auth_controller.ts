@@ -61,6 +61,18 @@ function regenerateSession(req: Request) {
 
 }
 
+
+/**
+ * @route GET /login
+ * @description Show Login Page
+ */
+export function showLoginPage(req: Request, res: Response) {
+  if (req.session.userId) {
+    return res.redirect("/projects");
+  }
+  res.render("login", { title: "로그인" });
+}
+
 /**
  * @route GET /auth/discord
  * @description Start Discord sign-in.

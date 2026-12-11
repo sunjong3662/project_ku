@@ -6,6 +6,7 @@ import {
   githubLogin,
   logout,
   logoutGithub,
+  showLoginPage,
 } from "../controllers/auth_controller.js";
 
 import {
@@ -35,4 +36,5 @@ authRouter.get("/profile/preview", requireLogin, showProfilePreview);
 
 authRouter.get("/u/:id", showPublicProfile);
 
+authRouter.get("/login", showLoginPage);
 authRouter.post("/logout", requireLogin, checkCsrfToken, logout);

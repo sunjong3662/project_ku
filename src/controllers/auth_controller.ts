@@ -126,22 +126,13 @@ export const discordCallback = async (req: Request, res: Response) => {
   }
 
   if (!createdAt || Date.now() - createdAt > 5 * 60 * 1000) {
-    return sendAuthError(
-      req,
-      res,
-      400,
-      "로그인 요청이 만료되었습니다. 다시 로그인해주세요.",
-    );
-
+    return sendAuthError(req, res, 
+      400, "로그인 요청이 만료되었습니다. 다시 로그인해주세요.");
   }
 
   if (req.query.error) {
-    return sendAuthError(
-      req,
-      res,
-      400,
-      "Discord 로그인이 취소되었거나 거절되었습니다.",
-    );
+    return sendAuthError(req, res,
+      400, "Discord 로그인이 취소되었거나 거절되었습니다.");
 
   }
 
@@ -174,13 +165,8 @@ export const discordCallback = async (req: Request, res: Response) => {
     });
 
     if (!tokenResponse.ok) {
-      return sendAuthError(
-        req,
-        res,
-        502,
-        "Discord 인증 코드를 확인하지 못했습니다.",
-      );
-
+      return sendAuthError(req, res,
+        502, "Discord 인증 코드를 확인하지 못했습니다.");
     }
 
     const token =
@@ -191,13 +177,8 @@ export const discordCallback = async (req: Request, res: Response) => {
       typeof token.access_token !== "string" ||
       !token.access_token.trim()
     ) {
-      return sendAuthError(
-        req,
-        res,
-        502,
-        "Discord 인증 응답이 올바르지 않습니다.",
-      );
-
+      return sendAuthError(req, res,
+        502, "Discord 인증 응답이 올바르지 않습니다.");
     }
 
     const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
@@ -206,13 +187,8 @@ export const discordCallback = async (req: Request, res: Response) => {
     });
 
     if (!userResponse.ok) {
-      return sendAuthError(
-        req,
-        res,
-        502,
-        "Discord 사용자 정보를 가져오지 못했습니다.",
-      );
-
+      return sendAuthError(req, res,
+        502, "Discord 사용자 정보를 가져오지 못했습니다.");
     }
 
     const profile = (await userResponse.json()) as DiscordUser | null;
@@ -223,13 +199,8 @@ export const discordCallback = async (req: Request, res: Response) => {
       typeof profile.username !== "string" ||
       !profile.username.trim()
     ) {
-      return sendAuthError(
-        req,
-        res,
-        502,
-        "Discord 사용자 정보가 올바르지 않습니다.",
-      );
-
+      return sendAuthError(req, res,
+        502, "Discord 사용자 정보가 올바르지 않습니다.");
     }
 
     discordUser = {
@@ -242,13 +213,8 @@ export const discordCallback = async (req: Request, res: Response) => {
     };
 
   } catch {
-    return sendAuthError(
-      req,
-      res,
-      502,
-      "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.",
-    );
-
+    return sendAuthError(req, res,
+      502, "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.");
   }
 
   // 3. 사용자 저장 후 새 세션으로 로그인
@@ -288,13 +254,8 @@ export const discordCallback = async (req: Request, res: Response) => {
     }
     res.redirect(nextPage);
   } catch {
-    sendAuthError(
-      req,
-      res,
-      500,
-      "로그인을 처리하지 못했습니다. 다시 시도해주세요.",
-    );
-
+    sendAuthError(req, res,
+      500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
   }
 };
 
@@ -313,7 +274,6 @@ export const logout = (req: Request, res: Response) => {
     res.clearCookie(cookieName, { path: "/" });
     res.redirect("/login");
   });
-
 };
 
 /**

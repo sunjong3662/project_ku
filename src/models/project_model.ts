@@ -43,7 +43,7 @@ const fieldSchema = new mongoose.Schema(
     },
     value: {
       type: mongoose.Schema.Types.Mixed,
-      default: null,
+      required: true,
     },
   },
   { _id: false },

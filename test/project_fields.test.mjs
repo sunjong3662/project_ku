@@ -276,47 +276,44 @@ describe("Typed project fields", { concurrency: false }, () => {
   );
 
   it(
-    "retains configured empty fields as null and ignores untouched empty rows",
+    "requires a value on each named field and skips untouched form rows",
     async () => {
-      assert.equal(
-        (
-          await update([
-            field("", "string", ""),
-            field("요약", "string", ""),
-            field("예산", "number", null),
-            field("발표 완료", "boolean", null),
-            field("발표일", "date", ""),
-          ])
-        ).status,
-        303,
-      );
-
-      assert.deepEqual(savedFields(), [
-        field("요약", "string", null),
+      const invalid = [
+        field("요약", "string", "  "),
         field("예산", "number", null),
-        field("발표 완료", "boolean", null),
-        field("발표일", "date", null),
-      ]);
-
-      const form = formFields([
-        field("요약", "string", ""),
-        field("예산", "number", ""),
-        field("발표 완료", "boolean", ""),
+        field("발표 완료", "boolean", undefined),
         field("발표일", "date", ""),
-      ]);
+      ];
 
-      assert.equal(
-        (
-          await fixture.request(projectPath + "?_method=PUT", {
-            cookie: owner.cookie,
-            method: "POST",
-            form,
-          })
-        ).status,
-        303,
+      for (const row of invalid) {
+        assert.equal((await update([row])).status, 400);
+      }
+
+      const create = await requestJson(
+        "/project",
+        { custom_fields: [field("요약", "string", "")] },
+        owner,
+        "POST",
       );
 
-      assert.ok(savedFields().every((row) => row.value === null));
+      assert.equal(create.status, 400);
+      const form = await fixture.request(projectPath + "?_method=PUT", {
+        cookie: owner.cookie,
+        method: "POST",
+        form: formFields([field("요약", "string", "")]),
+      });
+
+      assert.equal(form.status, 400);
+      assert.equal(fixture.state.writes.length, 0);
+
+      const blank = await fixture.request(projectPath + "?_method=PUT", {
+        cookie: owner.cookie,
+        method: "POST",
+        form: formFields([field("", "string", "")]),
+      });
+
+      assert.equal(blank.status, 303);
+      assert.deepEqual(savedFields(), []);
     },
   );
 
@@ -324,7 +321,19 @@ describe("Typed project fields", { concurrency: false }, () => {
     "preserves fields on legacy updates and opens records saved before " +
       "fields existed",
     async () => {
-      assert.equal((await update([field("과목", "string", "웹")])).status, 303);
+      const legacy = [
+        field("과목", "string", "웹"),
+        field("예산", "number", null),
+      ];
+
+      savedProject().custom_fields = structuredClone(legacy);
+      const edit = await fixture.request(projectPath + "/edit", {
+        cookie: owner.cookie,
+      });
+
+      assert.equal(edit.status, 200);
+      assert.match(await edit.text(), /value="예산"/);
+
       assert.equal(
         (
           await requestJson(projectPath, { description: "기존 클라이언트의 수정" })
@@ -332,7 +341,8 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.deepEqual(savedFields(), [field("과목", "string", "웹")]);
+      assert.deepEqual(savedFields(), legacy);
+      assert.equal((await update(legacy)).status, 400);
 
       delete savedProject().custom_fields;
       for (const url of [projectPath, projectPath + "/edit"]) {
@@ -728,10 +738,13 @@ describe("Typed project fields", { concurrency: false }, () => {
         field("숫자", "number", NaN),
         field("숫자", "number", Infinity),
         field("숫자", "number", Number.MAX_SAFE_INTEGER + 1),
+        field("숫자", "number", null),
         field("불리언", "boolean", "false"),
+        field("불리언", "boolean", undefined),
         field("날짜", "date", "2026-12-09"),
         field("날짜", "date", new Date("invalid")),
         field("문자", "string", {}),
+        field("문자", "string", "   "),
         field("값", "array", []),
       ]) {
         const document = new Project({
@@ -753,7 +766,6 @@ describe("Typed project fields", { concurrency: false }, () => {
           field("숫자", "number", 0),
           field("불리언", "boolean", false),
           field("날짜", "date", new Date("2026-12-09T00:00:00.000Z")),
-          field("예정", "number", null),
         ],
       });
 

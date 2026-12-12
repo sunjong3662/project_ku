@@ -58,7 +58,7 @@
   </div>
   <div class="form-field">
     <label for="customFieldValue<%= index %>" data-custom-value-label>
-      값 (선택)
+      값 (필수)
     </label>
     <div data-custom-value-control>
       <% if (field.type === 'boolean') { %>
@@ -67,7 +67,7 @@
         aria-invalid="<%= hasFieldError %>"
         aria-describedby="<%= describedBy %>">
         <option value="" <%= field.value === '' ? 'selected' : '' %>>
-          미입력
+          값 선택
         </option>
         <option value="true" <%= field.value === 'true' ? 'selected' : '' %>>
           <%= booleanText[0] %>

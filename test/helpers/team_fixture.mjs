@@ -277,8 +277,12 @@ export async function startTeamFixture({ port = 0 } = {}) {
       const row = getRows(filter)[0];
       if (!row) return null;
       const before = copy(row);
+      if (options.runValidators) {
+        const paths = Object.keys({ ...update.$set, ...update.$unset });
+        await model.validate(update.$set ?? {}, paths);
+      }
+
       apply(row, update);
-      if (options.runValidators) await new model(row).validate();
       state.writes.push({
         model: model.modelName,
         action: "update",

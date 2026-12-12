@@ -91,7 +91,7 @@ if (fields) {
     if (type === "boolean") {
       input.dataset.combobox = "";
       input.append(
-        new Option("미입력", ""),
+        new Option("값 선택", ""),
         new Option("참", "true"),
         new Option("거짓", "false"),
       );

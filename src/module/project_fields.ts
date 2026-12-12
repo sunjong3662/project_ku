@@ -15,7 +15,7 @@ export type ProjectFieldType = keyof typeof projectFieldTypes;
 export type ProjectField = {
   label: string;
   type: ProjectFieldType;
-  value: string | number | boolean | Date | null;
+  value: string | number | boolean | Date;
 };
 
 type FieldInput = {
@@ -54,12 +54,16 @@ export function projectFieldInputs(
   });
 }
 
-export function validProjectFieldValue(type: string, value: unknown) {
+export function validProjectFieldValue(
+  type: string,
+  value: unknown,
+): value is ProjectField["value"] {
   if (!Object.hasOwn(projectFieldTypes, type)) return false;
-  if (value === null) return true;
   if (type === "string")
     return (
-      typeof value === "string" && value.length <= projectFieldLimits.value
+      typeof value === "string" &&
+      value.trim().length > 0 &&
+      value.length <= projectFieldLimits.value
     );
 
   if (type === "number")
@@ -172,12 +176,10 @@ export function readProjectFields(
       value: text,
     });
 
-    if (
-      typeof raw.label === "string" &&
-      !label &&
-      (raw.value === "" || raw.value === null || raw.value === undefined)
-    )
-      continue;
+    const emptyValue = raw.value == null ||
+      (typeof raw.value === "string" && raw.value.trim() === "");
+
+    if (typeof raw.label === "string" && !label && emptyValue) continue;
 
     if (
       typeof raw.label !== "string" ||
@@ -199,37 +201,32 @@ export function readProjectFields(
       continue;
     }
 
-    let value: ProjectField["value"] = null;
-    if (raw.value !== null && raw.value !== undefined && raw.value !== "") {
-      if (type === "string")
-        value = typeof raw.value === "string" ? raw.value : null;
+    if (emptyValue) {
+      fail(`${index + 1}번째 필드 값을 입력해주세요.`);
+      continue;
+    }
 
-      if (type === "number") {
-        if (typeof raw.value === "number") value = raw.value;
-        else if (
-          typeof raw.value === "string" &&
-          /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw.value.trim())
-        ) {
-          value = Number(raw.value);
-          if (value === 0 && /[1-9]/.test(raw.value.trim().split(/e/i)[0]!)) {
-            fail(
-              `${index + 1}번째 필드의 숫자가 표현 가능한 범위보다 작습니다.`,
-            );
-          }
+    let value = raw.value;
+    if (type === "number" && typeof value === "string") {
+      const numberText = value.trim();
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(numberText)) {
+        value = Number(numberText);
+        if (value === 0 && /[1-9]/.test(numberText.split(/e/i)[0]!)) {
+          fail(`${index + 1}번째 필드의 숫자가 표현 가능한 범위보다 작습니다.`);
         }
       }
+    }
 
-      if (type === "boolean") {
-        if (raw.value === true || raw.value === "true") value = true;
-        if (raw.value === false || raw.value === "false") value = false;
-      }
+    if (type === "boolean" && (value === "true" || value === "false")) {
+      value = value === "true";
+    }
 
-      if (type === "date" && validDay(raw.value))
-        value = new Date(raw.value + "T00:00:00.000Z");
+    if (type === "date" && validDay(value))
+      value = new Date(value + "T00:00:00.000Z");
 
-      if (value === null || !validProjectFieldValue(type, value)) {
-        fail(`${index + 1}번째 필드 값을 선택한 자료형에 맞게 입력해주세요.`);
-      }
+    if (!validProjectFieldValue(type, value)) {
+      fail(`${index + 1}번째 필드 값을 선택한 자료형에 맞게 입력해주세요.`);
+      continue;
     }
 
     fields.push({

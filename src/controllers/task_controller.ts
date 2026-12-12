@@ -1,36 +1,20 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
-import Project, {
-  maxProjectWeeks,
-  projectRepository,
-} from "../models/project_model.js";
 
 import Task, { taskCompletion } from "../models/task_model.js";
+import Project, { maxProjectWeeks, projectRepository } from "../models/project_model.js";
+
 import { currentProjectWeek, weekDeadline } from "../module/project_weeks.js";
-import {
-  otherTaskCommitShas,
-  savedCommitSha,
-  taskCommitStart,
-} from "../module/task_commits.js";
+import { getBranches, getCommits, GitHubApiError } from "../module/github_module.js";
+import { lockProject, projectMemberIds, projectPeople } from "../module/project_access.js";
+import { otherTaskCommitShas, savedCommitSha, taskCommitStart } from "../module/task_commits.js";
 
-import {
-  lockProject,
-  projectMemberIds,
-  projectPeople,
-} from "../module/project_access.js";
-
-import {
-  getBranches,
-  getCommits,
-  GitHubApiError,
-} from "../module/github_module.js";
-
-import {
-  hasTaskPhoto,
-  readUploadedAttachment,
-  readUploadedPhoto,
-  sendTaskAttachment,
-  sendTaskPhoto,
+import { 
+  hasTaskPhoto, 
+  readUploadedAttachment, 
+  readUploadedPhoto, 
+  sendTaskAttachment, 
+  sendTaskPhoto 
 } from "../middlewares/upload_middleware.js";
 
 type TaskRequest = Request<{ id: string }>;

@@ -12,8 +12,10 @@ function renderProfile(
   const user = res.locals.currentUser;
   const github = Boolean(req.session.githubAccessToken);
   const notice = req.query.saved === "1" ? "프로필을 저장했습니다." : "";
-  const githubNotice =
-    github && req.query.github === "1" ? "GitHub에 연동했습니다." : "";
+  const githubNotice = 
+    (github && req.query.github === "1") 
+      ? "GitHub에 연동했습니다." 
+      : "";
 
   return res.status(Object.keys(errors).length ? 400 : 200).render("profile", {
     title: "내 프로필",

@@ -16,12 +16,7 @@ type GitHubTokenResponse =
     }
   | { error: string };
 
-const sendAuthError = (
-  req: Request,
-  res: Response,
-  status: number,
-  message: string,
-) => {
+const sendAuthError = (req: Request, res: Response, status: number, message: string) => {
   res.set("Cache-Control", "no-store");
   if (req.accepts(["json", "html"]) === "html") {
     const isLogout = req.path === "/logout";
@@ -39,27 +34,19 @@ const sendAuthError = (
   return res.status(status).json({ error: message });
 };
 
-function saveSession(req: Request) {
+const saveSession = (req: Request) => {
   return new Promise<void>((resolve, reject) => {
     req.session.save((err) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
+      if (err) return reject(err);
       resolve();
     });
   });
 }
 
-function regenerateSession(req: Request) {
+const regenerateSession = (req: Request) => {
   return new Promise<void>((resolve, reject) => {
     req.session.regenerate((err) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
+      if (err) return reject(err);
       resolve();
     });
   });
@@ -70,11 +57,9 @@ function regenerateSession(req: Request) {
  * @description Show Login Page
  */
 export function showLoginPage(req: Request, res: Response) {
-  if (req.session.userId) {
-    return res.redirect("/projects");
-  }
-
-  res.render("login", { title: "로그인" });
+  return (req.session.userId) 
+    ? res.redirect("/projects") 
+    : res.render("login", { title: "로그인" });
 }
 
 /**
@@ -104,7 +89,7 @@ export const discordLogin = async (req: Request, res: Response) => {
 
   try {
     await saveSession(req);
-    res.redirect(`https://discord.com/oauth2/authorize?${params}`);
+    return res.redirect(`https://discord.com/oauth2/authorize?${params}`);
   } catch {
     sendAuthError(req, res, 500, "로그인 요청을 저장하지 못했습니다.");
   }
@@ -121,12 +106,8 @@ export const discordCallback = async (req: Request, res: Response) => {
   const createdAt = req.session.discordStateCreatedAt;
 
   if (typeof state !== "string" || !savedState || state !== savedState) {
-    return sendAuthError(
-      req,
-      res,
-      400,
-      "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.",
-    );
+    return sendAuthError(req, res,
+      400, "로그인 요청이 일치하지 않습니다. 다시 로그인해주세요.");
   }
 
   delete req.session.discordState;
@@ -218,11 +199,12 @@ export const discordCallback = async (req: Request, res: Response) => {
     }
 
     const pendingInvite = req.session.pendingInvite;
+
     await regenerateSession(req);
     req.session.userId = user._id.toString();
     await saveSession(req);
 
-    res.redirect(pendingInvite ? `/invite/${pendingInvite}` : "/projects");
+    return res.redirect(pendingInvite ? `/invite/${pendingInvite}` : "/projects");
   } catch {
     sendAuthError(req, res,
       500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
@@ -261,15 +243,15 @@ export async function githubLogin(req: Request, res: Response) {
   }
 
   const state = randomBytes(32).toString("hex");
-  const verifier = randomBytes(64).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const codeVerifier = randomBytes(64).toString("base64url");
+  const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+
   req.session.githubOAuth = {
     userId,
     state,
-    verifier,
+    verifier: codeVerifier,
     createdAt: Date.now(),
   };
-
   await saveSession(req);
 
   const params = new URLSearchParams({
@@ -277,14 +259,11 @@ export async function githubLogin(req: Request, res: Response) {
     redirect_uri: redirectUri,
     scope: "repo",
     state,
-    code_challenge: challenge,
+    code_challenge: codeChallenge,
     code_challenge_method: "S256",
   });
 
-  return res.redirect(
-    303,
-    `https://github.com/login/oauth/authorize?${params}`,
-  );
+  return res.redirect(303,`https://github.com/login/oauth/authorize?${params}`);
 }
 
 /**
@@ -295,22 +274,18 @@ export async function githubCallback(req: Request, res: Response) {
   const flow = req.session.githubOAuth;
   const { code, state } = req.query;
 
-  if (
-    !flow?.verifier ||
-    flow.userId !== req.session.userId ||
-    state !== flow.state
-  ) {
+  if (!flow?.verifier || flow.userId !== req.session.userId || state !== flow.state) {
     return res.status(400).send("GitHub 연동 요청이 일치하지 않습니다.");
   }
 
-  const verifier = flow.verifier;
+  const codeVerifier = flow.verifier;
   delete flow.verifier;
   await saveSession(req);
+
   if (
-    Date.now() - flow.createdAt > 5 * 60_000 ||
+    Date.now() - flow.createdAt > 5 * 60 * 1000 ||
     req.query.error ||
-    typeof code !== "string" ||
-    !code.trim()
+    typeof code !== "string" || !code.trim()
   ) {
     return res.status(400).send("프로필에서 GitHub 연동을 다시 시작해주세요.");
   }
@@ -323,8 +298,7 @@ export async function githubCallback(req: Request, res: Response) {
 
   let grant: GitHubTokenResponse | undefined;
   try {
-    const response = await fetch(
-      "https://github.com/login/oauth/access_token",
+    const response = await fetch("https://github.com/login/oauth/access_token",
       {
         headers: { Accept: "application/json" },
         method: "POST",
@@ -335,19 +309,17 @@ export async function githubCallback(req: Request, res: Response) {
           client_secret: clientSecret,
           code,
           redirect_uri: redirectUri,
-          code_verifier: verifier,
+          code_verifier: codeVerifier,
         }),
       },
     );
 
-    if (response.ok) {
-      grant = (await response.json()) as GitHubTokenResponse;
-    }
+    if (response.ok) grant = (await response.json()) as GitHubTokenResponse;
   } catch {
     return res.status(502).send("GitHub 인증 서버에 연결하지 못했습니다.");
   }
 
-  if (!grant || "error" in grant) {
+  if (!grant || "error" in grant || !grant.access_token) {
     return res.status(502).send("GitHub 인증 코드를 확인하지 못했습니다.");
   }
 
@@ -366,9 +338,9 @@ export async function githubCallback(req: Request, res: Response) {
   delete req.session.githubOAuth;
   req.session.githubAccessToken = grant.access_token;
   req.session.githubHasRepoScope =
-    grant.scope?.split(",").includes("repo") ?? false;
-
+    grant.scope?.split(',').includes("repo") ?? false;
   await saveSession(req);
+  
   return res.redirect(303, "/profile?github=1");
 }
 

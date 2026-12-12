@@ -25,12 +25,12 @@ projectRouter.use(["/projects", "/project"], requireLogin, checkCsrfToken);
 projectRouter.get("/projects", getProjects);
 projectRouter.route("/project").get(newProject).post(createProject);
 
-projectRouter.get("/project/:id/edit", editProject);
-projectRouter
-  .route("/project/:id")
+projectRouter.route("/project/:id")
   .get(getProject)
   .put(updateProject)
   .delete(deleteProject);
+  
+projectRouter.get("/project/:id/edit", editProject);
 
 projectRouter.get("/project/:id/github", redirectToProjectRepository);
 projectRouter.get("/project/:id/commits", getProjectCommits);

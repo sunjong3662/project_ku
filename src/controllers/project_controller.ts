@@ -471,10 +471,7 @@ export async function updateProject(req: Request, res: Response) {
       _id: project._id,
       owner_id: req.session.userId!,
     },
-    {
-      $set: changes,
-      $unset: { git_repo_url: 1 },
-    },
+    { $set: changes },
     { runValidators: true },
   );
 

@@ -11,7 +11,7 @@ import {
 
 import { projectRouter } from "../dist/routers/project_router.js";
 import taskRouter from "../dist/routers/task_router.js";
-import Project, { projectRepository } from "../dist/models/project_model.js";
+import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
 
@@ -1524,33 +1524,12 @@ describe("Project CRUD", { concurrency: false }, () => {
       );
     }
 
-    project.git_repo = "";
-    const unlinked = await request(link, { cookie });
-    assert.equal(unlinked.status, 404);
-    assert.equal(unlinked.headers.get("location"), null);
-  });
-
-  it("reads valid repository URLs from legacy projects", () => {
-    for (const url of [
-      "http://github.com/owner/repo",
-      "https://github.com.evil.test/owner/repo",
-      "https://github.com@evil.test/owner/repo",
-      "https://name:secret@github.com/owner/repo",
-      "https://github.com/owner/repo?tab=readme",
-      "https://github.com/owner/repo#readme",
-      "https://github.com/owner/repo/issues",
-      "javascript:alert(1)",
-      "x".repeat(301),
-    ]) {
-      assert.equal(projectRepository({ git_repo_url: url }), "", url);
-    }
-
-    for (const url of [
-      "https://github.com/owner/repo",
-      "https://github.com/owner/repo.git",
-      "https://github.com/owner/repo/",
-    ]) {
-      assert.equal(projectRepository({ git_repo_url: url }), "owner/repo");
+    const invalid = ["", "owner/..", "https://github.com/owner/repo"];
+    for (const repository of invalid) {
+      project.git_repo = repository;
+      const unlinked = await request(link, { cookie });
+      assert.equal(unlinked.status, 404);
+      assert.equal(unlinked.headers.get("location"), null);
     }
   });
 
@@ -1599,41 +1578,42 @@ describe("Project CRUD", { concurrency: false }, () => {
   );
 
   it(
-    "keeps a legacy link selected and migrates it when saving the form",
+    "links a project with no repository when its owner selects one",
     async () => {
       const auth = await authenticated();
       const project = seed();
       delete project.git_repo;
       project.git_repo_url = "https://github.com/example/project.git";
-      const redirect = await request(`/project/${project._id}/github`, {
-        cookie: auth.cookie,
-      });
-
-      assert.equal(redirect.status, 302);
-      assert.equal(
-        redirect.headers.get("location"),
-        "https://github.com/example/project",
-      );
+      const path = `/project/${project._id}`;
+      const unlinked = await request(path + "/github", { cookie: auth.cookie });
+      assert.equal(unlinked.status, 404);
+      assert.equal(unlinked.headers.get("location"), null);
 
       const html = await (
-        await request(`/project/${project._id}/edit`, { cookie: auth.cookie })
+        await request(path + "/edit", { cookie: auth.cookie })
       ).text();
 
-      assert.ok(html.includes('value="example/project" selected'));
+      assert.doesNotMatch(html, /value="example\/project" selected/);
       assert.doesNotMatch(html, /name="git_repo_url"/);
 
-      const response = await request(`/project/${project._id}`, {
+      const response = await request(path, {
         cookie: auth.cookie,
         method: "PUT",
         form: {
           _csrf: auth.csrf,
-          title: "Renamed project",
+          title: project.title,
+          git_repo: "team/selected",
         },
       });
 
       assert.equal(response.status, 303);
-      assert.equal(project.git_repo, "example/project");
-      assert.equal(project.git_repo_url, undefined);
+      assert.equal(project.git_repo, "team/selected");
+      const linked = await request(path + "/github", { cookie: auth.cookie });
+      assert.equal(linked.status, 302);
+      assert.equal(
+        linked.headers.get("location"),
+        "https://github.com/team/selected",
+      );
     },
   );
 

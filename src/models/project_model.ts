@@ -19,29 +19,13 @@ type ProjectData = {
   description: string;
   custom_fields: ProjectField[];
   git_repo?: string;
-  git_repo_url?: string;
   total_weeks?: number;
   created_at: Date;
   updated_at: Date;
 };
 
-function repositoryFromUrl(value: string) {
-  const path = /^https:\/\/github\.com\/([^/?#]+\/[^/?#]+)\/?$/i.exec(
-    value,
-  )?.[1];
-
-  const name = path?.replace(/\.git$/i, "");
-  return isGitHubRepository(name) ? name : "";
-}
-
-export function projectRepository(
-  project: Pick<ProjectData, "git_repo" | "git_repo_url">,
-) {
-  if (project.git_repo !== undefined) {
-    return isGitHubRepository(project.git_repo) ? project.git_repo : "";
-  }
-
-  return repositoryFromUrl(project.git_repo_url ?? "");
+export function projectRepository(project: Pick<ProjectData, "git_repo">) {
+  return isGitHubRepository(project.git_repo) ? project.git_repo : "";
 }
 
 const fieldSchema = new mongoose.Schema(
@@ -120,7 +104,6 @@ const projectSchema = new mongoose.Schema<ProjectData>(
       trim: true,
       validate: (name: string) => name === "" || isGitHubRepository(name),
     },
-    git_repo_url: String,
     total_weeks: {
       type: Number,
       min: 1,

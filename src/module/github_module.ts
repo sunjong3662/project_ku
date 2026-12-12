@@ -1,4 +1,11 @@
+import {
+  createCipheriv,
+  createDecipheriv,
+  hkdfSync,
+  randomBytes,
+} from "node:crypto";
 import type { Request } from "express";
+import User from "../models/user_model.js";
 
 type Repository = { full_name: string };
 type Branch = { name: string };
@@ -14,6 +21,47 @@ export class GitHubApiError extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+const ivLength = 12;
+const tagLength = 16;
+
+function tokenKey(userId: string) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required.");
+  return Buffer.from(hkdfSync("sha256", secret, userId, "github-token:v1", 32));
+}
+
+export function encryptGitHubToken(userId: string, token: string): string {
+  const iv = randomBytes(ivLength);
+  const cipher = createCipheriv("aes-256-gcm", tokenKey(userId), iv);
+  const data = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
+}
+
+async function getGitHubToken(req: Request) {
+  const userId = req.session.userId;
+  if (!userId) return;
+  const user = await User.findById(userId)
+    .select("github_access_token")
+    .lean();
+
+  if (!user?.github_access_token) return;
+
+  const data = Buffer.from(user.github_access_token, "base64url");
+  const key = tokenKey(userId);
+  try {
+    const iv = data.subarray(0, ivLength);
+    const decipher = createDecipheriv("aes-256-gcm", key, iv, {
+      authTagLength: tagLength,
+    });
+
+    decipher.setAuthTag(data.subarray(ivLength, ivLength + tagLength));
+    const plaintext = decipher.update(data.subarray(ivLength + tagLength));
+    return Buffer.concat([plaintext, decipher.final()]).toString("utf8");
+  } catch {
+    throw new GitHubApiError(401, "프로필에서 GitHub를 다시 연동해주세요.");
   }
 }
 
@@ -94,7 +142,7 @@ async function fetchList<T>(
 }
 
 export async function getRepositories(req: Request): Promise<Repository[]> {
-  const token = req.session.githubAccessToken;
+  const token = await getGitHubToken(req);
   if (!token) return [];
   const url = new URL("https://api.github.com/user/repos");
   url.searchParams.set("sort", "created");
@@ -114,8 +162,9 @@ export async function getBranches(
   req: Request,
   repo: string,
 ): Promise<Branch[]> {
-  const token = req.session.githubAccessToken;
-  if (!token || !repo) return [];
+  if (!repo) return [];
+  const token = await getGitHubToken(req);
+  if (!token) return [];
   const rows = await fetchList<Branch>(
     token,
     repoEndpoint(repo, "branches"),
@@ -132,8 +181,9 @@ export async function getCommits(
   branch = "main",
   since?: Date,
 ): Promise<Commit[]> {
-  const token = req.session.githubAccessToken;
-  if (!token || !repo) return [];
+  if (!repo) return [];
+  const token = await getGitHubToken(req);
+  if (!token) return [];
   const url = repoEndpoint(repo, "commits");
   url.searchParams.set("sha", branch);
   if (since) url.searchParams.set("since", since.toISOString());

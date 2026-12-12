@@ -27,6 +27,7 @@ type TaskResponse = Response<
       _id: unknown;
       name: string;
       avatarUrl?: string | null;
+      github_has_repo_scope?: boolean | null;
     };
   }
 >;
@@ -334,7 +335,7 @@ async function renderCompletionPage(
   let branch = "";
   let githubError = "";
   res.vary("X-Requested-With");
-  if (repo && req.session.githubAccessToken) {
+  if (repo && res.locals.currentUser.github_has_repo_scope != null) {
     try {
       branches = await getBranches(req, repo);
       branch = selected ?? branches[0]?.name ?? "";
@@ -713,7 +714,7 @@ async function storeEvidence(
     const repo = projectRepository(res.locals.project);
     if (
       !repo ||
-      !req.session.githubAccessToken ||
+      res.locals.currentUser.github_has_repo_scope == null ||
       typeof body.branch !== "string" ||
       !body.branch ||
       body.branch.length > 255

@@ -58,8 +58,8 @@ HTTPS로 접속하고 OAuth 콜백도 실제 HTTPS 주소로 등록한다. 프�
 | GET·POST | `/profile` | 내 프로필 편집 및 표시 이름·소개·이메일 저장 |
 | GET | `/profile/:id` | 로그인 없이 사용자의 공개 프로필 조회 |
 | POST | `/auth/github` | 프로필에서 GitHub 연동 시작 또는 권한 다시 요청 |
-| GET | `/auth/github/callback` | GitHub 인증을 마치고 현재 세션에 연동 정보 저장 |
-| POST | `/auth/github/logout` | 현재 세션의 GitHub 연동 해제 |
+| GET | `/auth/github/callback` | GitHub 인증을 마치고 로그인한 사용자의 문서에 연동 정보 저장 |
+| POST | `/auth/github/logout` | 사용자의 GitHub 연동 해제 (모든 세션에 적용) |
 | GET | `/projects` | 내가 만들거나 참여한 프로젝트 목록 |
 | GET | `/project` | 새 프로젝트 폼 |
 | POST | `/project` | 프로젝트와 전체 주차의 작업 생성 |
@@ -143,6 +143,8 @@ URL로 POST한다. 완료 수정 폼은 `/task/:id/complete?_method=PUT`으로 P
   GitHub로 이동시킨다. 접근할 수 없는 프로젝트이거나 연결된 저장소가 없으면 `404`를 반환한다.
   링크를 여는 데 앱의 GitHub 연동은 필요하지 않다. 비공개 저장소 열람 권한은 GitHub에서 확인한다.
 - 앱에서 저장소·커밋을 조회할 때는 각 사용자가 프로필에서 연동한 GitHub 계정의 권한을 사용한다.
+  GitHub 토큰은 사용자 문서에 암호화해 저장하므로 로그아웃 후에도 연동이 유지된다.
+  암호화 키는 `SESSION_SECRET`에서 파생한다. 이 값을 교체하면 프로필에서 GitHub를 다시 연동해야 한다.
   비공개 저장소 권한이 필요한 경우 프로필에서 `repo` 권한을 다시 요청할 수 있다.
 
 ### 작업 커밋과 첨부 자료

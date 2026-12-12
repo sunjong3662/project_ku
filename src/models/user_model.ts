@@ -34,6 +34,12 @@ const userSchema = new mongoose.Schema({
     maxlength: 160,
     default: "",
   },
+  github_access_token: {
+    type: String,
+    select: false,
+  },
+  github_has_repo_scope: Boolean,
+  github_link_version: Number,
 });
 
 const User = mongoose.model("User", userSchema);

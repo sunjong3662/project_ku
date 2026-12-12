@@ -19,7 +19,10 @@ export const loadCurrentUser = async (
 
   try {
     const user = await User.findById(userId)
-      .select("_id name discord_id avatar display_name bio email")
+      .select(
+        "_id name discord_id avatar display_name bio email " +
+          "github_has_repo_scope github_link_version",
+      )
       .lean();
 
     if (!user) {

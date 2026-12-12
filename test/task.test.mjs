@@ -8,6 +8,7 @@ import taskRouter from "../dist/routers/task_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
+import { encryptGitHubToken } from "../dist/module/github_module.js";
 
 const alice = "507f1f77bcf86cd799439011";
 const bob = "507f1f77bcf86cd799439012";
@@ -125,6 +126,13 @@ async function taskDetail(cookie) {
 describe("Task HTTP routes", () => {
   beforeEach(async () => {
     restore = [];
+    const previousSecret = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = "isolated-task-test-session-secret";
+    restore.push(() => {
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    });
+
     writes = 0;
     providerCalls = 0;
     project = {
@@ -135,11 +143,18 @@ describe("Task HTTP routes", () => {
 
     tasks = new Map();
     mock(User, "findById", (id) => ({
-      select: () => ({
-        lean: async () => ({
-          _id: id,
-          name: id,
-        }),
+      select: (fields) => ({
+        lean: async () => {
+          if (fields === "github_access_token") {
+            return { github_access_token: encryptGitHubToken(id, "test-only") };
+          }
+
+          return {
+            _id: id,
+            name: id,
+            github_has_repo_scope: true,
+          };
+        },
       }),
     }));
 
@@ -352,7 +367,6 @@ describe("Task HTTP routes", () => {
     app.get("/__login/:id", (req, res) => {
       req.session.userId = req.params.id;
       req.session.csrfToken = csrf;
-      req.session.githubAccessToken = "test-only";
       res.sendStatus(204);
     });
 

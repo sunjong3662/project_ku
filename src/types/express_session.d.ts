@@ -17,9 +17,7 @@ declare module "express-session" {
       state: string;
       verifier?: string;
       createdAt: number;
+      linkVersion?: number;
     };
-
-    githubAccessToken?: string;
-    githubHasRepoScope?: boolean;
   }
 }

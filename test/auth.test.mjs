@@ -11,6 +11,7 @@ import { projectRouter } from "../dist/routers/project_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
 import {
+  encryptGitHubToken,
   getBranches,
   getCommits,
   getRepositories,
@@ -20,12 +21,15 @@ import {
 const nativeFetch = globalThis.fetch;
 const originalUpsert = User.findOneAndUpdate;
 const originalFindUser = User.findById;
+const originalUpdateUser = User.updateOne;
 const originalFindProjects = Project.find;
+const sessionSecret = "isolated-auth-test-session-secret";
 const environmentKeys = [
   "DISCORD_CLIENT_ID",
   "DISCORD_CLIENT_SECRET",
   "DISCORD_REDIRECT_URI",
   "SESSION_COOKIE_NAME",
+  "SESSION_SECRET",
   "GITHUB_CLIENT_ID",
   "GITHUB_CLIENT_SECRET",
   "GITHUB_REDIRECT_URI",
@@ -51,6 +55,7 @@ let databaseCalls;
 let tokenResponse;
 let profileResponse;
 let githubTokenResponse;
+let databaseUser;
 
 function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -131,6 +136,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
       "http://localhost:3000/auth/discord/callback";
 
     process.env.SESSION_COOKIE_NAME = "projectku.sid";
+    process.env.SESSION_SECRET = sessionSecret;
 
     process.env.GITHUB_CLIENT_ID = "test-github-client";
     process.env.GITHUB_CLIENT_SECRET = "test-github-secret";
@@ -141,17 +147,45 @@ describe("OAuth authentication", { concurrency: false }, () => {
         scope: "read:user,repo,user:email",
       });
 
+    databaseUser = {
+      _id: databaseUserId,
+      name: "Tester",
+    };
+
     User.findById = (id) => ({
-      select: () => ({
-        lean: async () =>
-          String(id) === databaseUserId
-            ? {
-                _id: databaseUserId,
-                name: "Tester",
-              }
-            : null,
+      select: (fields) => ({
+        lean: async () => {
+          if (String(id) !== databaseUserId) return null;
+          const keys = fields.split(" ");
+          return Object.fromEntries(
+            Object.entries(databaseUser).filter(([key]) => keys.includes(key)),
+          );
+        },
       }),
     });
+
+    User.updateOne = async (filter, update) => {
+      assert.equal(String(filter._id), databaseUserId);
+      const version = filter.github_link_version;
+      const expected = version?.$exists === false ? undefined : version;
+      if (
+        version !== undefined &&
+        databaseUser.github_link_version !== expected
+      ) {
+        return { matchedCount: 0 };
+      }
+
+      Object.assign(databaseUser, update.$set);
+      for (const key of Object.keys(update.$unset ?? {})) {
+        delete databaseUser[key];
+      }
+
+      for (const [key, amount] of Object.entries(update.$inc ?? {})) {
+        databaseUser[key] = (databaseUser[key] ?? 0) + amount;
+      }
+
+      return { matchedCount: 1 };
+    };
 
     Project.find = () => ({
       select: () => ({ sort: () => ({ lean: async () => [] }) }),
@@ -189,6 +223,14 @@ describe("OAuth authentication", { concurrency: false }, () => {
         return githubTokenResponse(input, options);
       }
 
+      const endpoint = new URL(url);
+      if (
+        endpoint.pathname === "/user/repos" &&
+        endpoint.origin === "https://api.github.com"
+      ) {
+        return jsonResponse([{ full_name: "owner/private-project" }]);
+      }
+
       throw new Error(
         `Unexpected network request in authentication test: ${url}`,
       );
@@ -211,7 +253,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     app.use(
       session({
         name: "projectku.sid",
-        secret: "isolated-auth-test-session-secret",
+        secret: sessionSecret,
         store,
         resave: false,
         saveUninitialized: false,
@@ -236,6 +278,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     globalThis.fetch = nativeFetch;
     User.findOneAndUpdate = originalUpsert;
     User.findById = originalFindUser;
+    User.updateOne = originalUpdateUser;
     Project.find = originalFindProjects;
     for (const key of environmentKeys) {
       if (previousEnvironment[key] === undefined) delete process.env[key];
@@ -867,7 +910,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
   }
 
   it(
-    "binds the GitHub callback to one session, exchanges PKCE once and unlinks",
+    "binds PKCE to one session and shares the GitHub link across logins",
     async () => {
       const first = await beginGithub();
       const other = await beginGithub();
@@ -889,33 +932,83 @@ describe("OAuth authentication", { concurrency: false }, () => {
 
       const afterLink = await allSessions();
 
-      assert.equal(afterLink[first.id].githubAccessToken, "test-github-token");
-      assert.equal(afterLink[first.id].githubHasRepoScope, true);
-      assert.equal(afterLink[other.id].githubAccessToken, undefined);
+      assert.ok(databaseUser.github_access_token);
+      assert.notEqual(databaseUser.github_access_token, "test-github-token");
+      assert.equal(databaseUser.github_has_repo_scope, true);
+      for (const session of Object.values(afterLink)) {
+        assert.equal(session.githubAccessToken, undefined);
+        assert.equal(session.githubHasRepoScope, undefined);
+      }
+
       assert.equal(afterLink[first.id].githubOAuth, undefined);
 
-      const profile = await request("/profile", { cookie: first.cookie });
+      const profile = await request("/profile", { cookie: other.cookie });
       const html = await profile.text();
 
+      assert.ok(html.includes("GitHub 연동 해제"));
       assert.ok(!html.includes("test-github-token"));
+      assert.ok(!html.includes(databaseUser.github_access_token));
       assert.ok(!html.includes("비공개 저장소 권한 다시 요청"));
       assert.equal((await request(path, { cookie: first.cookie })).status, 400);
       assert.equal(providerCalls.length, 1);
 
-      const unlink = await request("/auth/github/logout", {
+      const form = await request("/project", { cookie: other.cookie });
+      assert.equal(form.status, 200);
+      assert.ok((await form.text()).includes("owner/private-project"));
+      const headers = new Headers(providerCalls.at(-1).options.headers);
+      assert.equal(headers.get("authorization"), "Bearer test-github-token");
+
+      const logout = await request("/logout", {
         method: "POST",
         cookie: first.cookie,
         body: first.body,
       });
 
+      assert.equal(logout.status, 302);
+      const cookie = cookieFrom(await completeLogin(await beginLogin()));
+      const newProfile = await request("/profile", { cookie });
+      assert.ok((await newProfile.text()).includes("GitHub 연동 해제"));
+      const sessions = await allSessions();
+      const [, current] = Object.entries(sessions).find(([id]) => id !== other.id);
+      const unlink = await request("/auth/github/logout", {
+        method: "POST",
+        cookie,
+        body: new URLSearchParams({ _csrf: current.csrfToken }),
+      });
+
       assert.equal(unlink.status, 303);
 
-      const afterUnlink = (await allSessions())[first.id];
+      assert.equal(databaseUser.github_access_token, undefined);
+      assert.equal(databaseUser.github_has_repo_scope, undefined);
+      const afterUnlink = await request("/profile", { cookie: other.cookie });
+      assert.ok(!(await afterUnlink.text()).includes("GitHub 연동 해제"));
 
-      assert.equal(afterUnlink.githubAccessToken, undefined);
-      assert.equal(afterUnlink.githubHasRepoScope, undefined);
+      const stale = `/auth/github/callback?state=${other.state}&code=old-code`;
+      const staleResponse = await request(stale, { cookie: other.cookie });
+      assert.ok([400, 409].includes(staleResponse.status));
+      assert.equal(databaseUser.github_access_token, undefined);
     },
   );
+
+  it("ignores a GitHub token stored only in an old session", async (t) => {
+    const cookie = cookieFrom(await completeLogin(await beginLogin()));
+    const [[id, session]] = Object.entries(await allSessions());
+    await replaceSession(id, {
+      ...session,
+      githubAccessToken: "legacy-test-token",
+      githubHasRepoScope: true,
+    });
+
+    const update = t.mock.fn(User.updateOne);
+    User.updateOne = update;
+    providerCalls.length = 0;
+    const profile = await request("/profile", { cookie });
+    assert.equal(profile.status, 200);
+    assert.match(await profile.text(), /연동 안 됨/);
+    assert.equal((await request("/project", { cookie })).status, 200);
+    assert.equal(update.mock.callCount(), 0);
+    assert.equal(providerCalls.length, 0);
+  });
 
   for (const scope of [undefined, "public_repo,repo:status"]) {
     it(
@@ -935,8 +1028,9 @@ describe("OAuth authentication", { concurrency: false }, () => {
 
         const session = (await allSessions())[flow.id];
 
-        assert.equal(session.githubAccessToken, "public-only-token");
-        assert.equal(session.githubHasRepoScope, false);
+        assert.ok(databaseUser.github_access_token);
+        assert.notEqual(databaseUser.github_access_token, "public-only-token");
+        assert.equal(databaseUser.github_has_repo_scope, false);
 
         const html = await (
           await request("/profile", { cookie: flow.cookie })
@@ -1010,14 +1104,32 @@ describe("OAuth authentication", { concurrency: false }, () => {
       );
 
       assert.equal(providerCalls.length, 1);
-      assert.equal((await allSessions())[flow.id].githubAccessToken, undefined);
+      assert.equal(databaseUser.github_access_token, undefined);
     },
   );
 });
 
 describe("GitHub repository data", { concurrency: false }, () => {
-  const req = { session: { githubAccessToken: "test-github-token" } };
+  const req = { session: { userId: databaseUserId } };
+  let previousSecret;
+  beforeEach(() => {
+    previousSecret = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = sessionSecret;
+    const stored = encryptGitHubToken(databaseUserId, "test-github-token");
+    User.findById = (id) => ({
+      select: (fields) => ({
+        lean: async () => {
+          assert.equal(fields, "github_access_token");
+          return id === databaseUserId ? { github_access_token: stored } : null;
+        },
+      }),
+    });
+  });
+
   afterEach(() => {
+    User.findById = originalFindUser;
+    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = previousSecret;
     globalThis.fetch = nativeFetch;
   });
 
@@ -1072,6 +1184,8 @@ describe("GitHub repository data", { concurrency: false }, () => {
       };
 
       assert.deepEqual(await getRepositories({ session: {} }), []);
+      const other = { session: { userId: "507f1f77bcf86cd799439012" } };
+      assert.deepEqual(await getRepositories(other), []);
       assert.deepEqual(await getBranches(req, ""), []);
 
       await assert.rejects(getBranches(req, "bad/name/extra"), { status: 400 });

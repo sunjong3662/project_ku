@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import User from "../models/user_model.js";
+import { encryptGitHubToken } from "../module/github_module.js";
 
 type DiscordUser = {
   id: string;
@@ -251,6 +252,7 @@ export async function githubLogin(req: Request, res: Response) {
     state,
     verifier: codeVerifier,
     createdAt: Date.now(),
+    linkVersion: res.locals.currentUser.github_link_version,
   };
   await saveSession(req);
 
@@ -327,20 +329,39 @@ export async function githubCallback(req: Request, res: Response) {
     req.session.reload((err) => resolve(!err));
   });
 
+  const userId = req.session?.userId;
   if (
     !sessionExists ||
-    req.session.userId !== flow.userId ||
+    userId !== flow.userId ||
     req.session.githubOAuth?.state !== state
   ) {
     return res.status(400).send("GitHub 연동 요청이 종료되었습니다.");
   }
 
   delete req.session.githubOAuth;
-  req.session.githubAccessToken = grant.access_token;
-  req.session.githubHasRepoScope =
-    grant.scope?.split(',').includes("repo") ?? false;
   await saveSession(req);
-  
+
+  const result = await User.updateOne(
+    {
+      _id: userId,
+      github_link_version: flow.linkVersion ?? { $exists: false },
+    },
+    {
+      $set: {
+        github_access_token: encryptGitHubToken(userId, grant.access_token),
+        github_has_repo_scope:
+          grant.scope?.split(",").includes("repo") ?? false,
+      },
+      $inc: { github_link_version: 1 },
+    },
+  );
+
+  if (!result.matchedCount) {
+    return res.status(409).send(
+      "GitHub 연동 상태가 변경되었습니다. 다시 시도해주세요.",
+    );
+  }
+
   return res.redirect(303, "/profile?github=1");
 }
 
@@ -349,9 +370,20 @@ export async function githubCallback(req: Request, res: Response) {
  * @description Disconnect the GitHub account.
  */
 export async function logoutGithub(req: Request, res: Response) {
-  delete req.session.githubAccessToken;
-  delete req.session.githubHasRepoScope;
   delete req.session.githubOAuth;
   await saveSession(req);
+
+  const result = await User.updateOne(
+    { _id: req.session.userId },
+    {
+      $unset: {
+        github_access_token: 1,
+        github_has_repo_scope: 1,
+      },
+      $inc: { github_link_version: 1 },
+    },
+  );
+
+  if (!result.matchedCount) return res.sendStatus(404);
   return res.redirect(303, "/profile");
 }

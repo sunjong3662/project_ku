@@ -10,7 +10,7 @@ function renderProfile(
   errors: Record<string, string> = {},
 ) {
   const user = res.locals.currentUser;
-  const github = Boolean(req.session.githubAccessToken);
+  const github = user.github_has_repo_scope != null;
   const notice = req.query.saved === "1" ? "프로필을 저장했습니다." : "";
   const githubNotice = 
     (github && req.query.github === "1") 
@@ -20,7 +20,7 @@ function renderProfile(
   return res.status(Object.keys(errors).length ? 400 : 200).render("profile", {
     title: "내 프로필",
     github,
-    hasRepoScope: req.session.githubHasRepoScope,
+    hasRepoScope: user.github_has_repo_scope,
     notice,
     githubNotice,
     errors,

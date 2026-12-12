@@ -343,6 +343,8 @@ describe("Public profiles", { concurrency: false }, () => {
 
     assert.equal(response.status, 303);
 
+    users.get(owner).github_access_token = "private-test-credential";
+    assert.equal(User.schema.path("github_access_token").options.select, false);
     const published = await request(`/profile/${owner}`);
 
     assert.equal(published.status, 200);
@@ -358,7 +360,8 @@ describe("Public profiles", { concurrency: false }, () => {
 
     for (const hidden of [
       "discord_id",
-      "githubAccessToken",
+      "github_access_token",
+      "private-test-credential",
       "/auth/github/logout",
       "/task/",
     ]) {

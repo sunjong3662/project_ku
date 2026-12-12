@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -272,10 +270,7 @@ describe("Task HTTP routes", () => {
         if (task?.project_id !== filter.project_id) return null;
         return fields === "+attachment.data"
           ? { attachment: task.attachment }
-          : {
-              photo: task.photo,
-              photo_url: task.photo_url,
-            };
+          : { photo: task.photo };
       },
     }));
 
@@ -722,7 +717,7 @@ describe("Task HTTP routes", () => {
       assert.equal(task.complete_date, completedAt);
       assert.equal(task.title, "Edited");
       assert.equal(task.memo, "memo");
-      assert.equal(task.photo_url, undefined);
+      assert.deepEqual(task.photo.data, gif);
       assert.deepEqual(task.commits, [sha + ": Fix <layout>"]);
       const directReset = await updateTask(cookie, { status: "pending" });
 
@@ -980,32 +975,24 @@ describe("Task HTTP routes", () => {
   });
 
   it(
-    "counts a legacy photo only when the stored upload is an image",
-    async (t) => {
+    "requires a stored screenshot before completing a task with a commit",
+    async () => {
       const cookie = await login(alice);
       const task = seed({
         memo: "작업 결과",
         commits: [savedCommit],
-        photo_url: "/uploads/undefined",
       });
 
       assert.equal((await completeTask(cookie)).status, 400);
 
-      const name = randomBytes(5).toString("hex") + ".gif";
-      const dir = new URL("../public/uploads/", import.meta.url);
-      const path = new URL(name, dir);
-      task.photo_url = "/uploads/" + name;
-
-      assert.equal((await completeTask(cookie)).status, 400);
-
-      await mkdir(dir, { recursive: true });
-      await writeFile(path, "not an image", { flag: "wx" });
-      t.after(() => unlink(path));
-
-      assert.equal((await completeTask(cookie)).status, 400);
+      const photoPath = `/task/${taskId}/photo`;
+      assert.equal((await request(photoPath, { cookie })).status, 404);
       assert.equal(writes, 0);
 
-      await writeFile(path, gif);
+      task.photo = {
+        data: gif,
+        contentType: "image/gif",
+      };
 
       assert.equal((await completeTask(cookie)).status, 303);
       assert.equal(task.is_done, true);
@@ -1018,7 +1005,8 @@ describe("Task HTTP routes", () => {
       });
 
       assert.equal(remove.status, 303);
-      assert.equal(task.photo_url, undefined);
+      assert.equal(task.photo, undefined);
+      assert.equal((await request(photoPath, { cookie })).status, 404);
       assert.equal(task.is_done, false);
       assert.deepEqual(task.commits, [savedCommit]);
     },

@@ -51,7 +51,6 @@ const task = new Schema(
       },
       contentType: String,
     },
-    photo_url: String,
     attachment: {
       filename: String,
       data: {

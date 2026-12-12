@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { Readable, Writable } from "node:stream";
+import { Readable } from "node:stream";
 import {
   parseTaskUploads,
   readUploadedAttachment,
@@ -10,31 +9,19 @@ import {
   sendTaskPhoto,
 } from "../dist/middlewares/upload_middleware.js";
 
-function response(method = "GET") {
-  const chunks = [];
-  const res = new Writable({
-    write(chunk, encoding, done) {
-      chunks.push(chunk);
-      done();
+function response() {
+  return {
+    headers: {},
+    set(headers) {
+      Object.assign(this.headers, headers);
     },
-  });
-
-  res.req = { method };
-  res.headers = {};
-  res.set = (key, value) =>
-    Object.assign(
-      res.headers,
-      typeof key === "string" ? { [key]: value } : key,
-    );
-
-  res.sendStatus = (status) => {
-    res.statusCode = status;
-    res.end();
+    sendStatus(status) {
+      this.statusCode = status;
+    },
+    send(bytes) {
+      this.body = bytes;
+    },
   };
-
-  res.send = (bytes) => res.end(bytes);
-  res.bytes = () => Buffer.concat(chunks);
-  return res;
 }
 
 const icon = await readFile(
@@ -161,56 +148,32 @@ describe("Task uploads", () => {
 
   it(
     "serves an embedded image with a fixed media type and private cache",
-    async () => {
+    () => {
       const res = response();
-      await sendTaskPhoto(res, {
+      sendTaskPhoto(res, {
         data: icon,
         contentType: "text/plain",
       });
 
-      assert.deepEqual(res.bytes(), icon);
+      assert.deepEqual(res.body, icon);
       assert.equal(res.headers["Content-Type"], "image/png");
       assert.equal(res.headers["X-Content-Type-Options"], "nosniff");
       assert.match(res.headers["Cache-Control"], /no-store/);
     },
   );
 
-  it(
-    "reads existing attachments with generated filenames and checks " +
-      "their bytes",
-    async () => {
-      const dir = new URL("../public/uploads/", import.meta.url);
-      const name = randomBytes(5).toString("hex") + ".jpg";
-      const path = new URL(name, dir);
-      await mkdir(dir, { recursive: true });
-      await writeFile(path, icon, { flag: "wx" });
-      try {
-        const res = response();
-        await sendTaskPhoto(res, undefined, "/uploads/" + name);
-
-        assert.equal(res.headers["Content-Type"], "image/png");
-        assert.deepEqual(res.bytes(), icon);
-
-        await writeFile(path, "meeting notes");
-        const nonImage = response();
-        await sendTaskPhoto(nonImage, undefined, "/uploads/" + name);
-
-        assert.equal(nonImage.statusCode, 404);
-      } finally {
-        await unlink(path);
-      }
-    },
-  );
-
-  it("handles missing attachments and unrelated asset paths", async () => {
-    for (const url of [
+  it("returns 404 for missing or invalid stored screenshot bytes", () => {
+    for (const photo of [
       undefined,
-      "/uploads/undefined",
-      "/images/project-ku-icon.png",
+      { contentType: "image/png" },
+      { data: Buffer.alloc(0) },
+      {
+        data: Buffer.from("meeting notes"),
+        contentType: "image/png",
+      },
     ]) {
       const res = response();
-      await sendTaskPhoto(res, undefined, url);
-
+      sendTaskPhoto(res, photo);
       assert.equal(res.statusCode, 404);
     }
   });

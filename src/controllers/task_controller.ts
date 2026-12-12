@@ -264,7 +264,7 @@ export async function getTask(req: TaskRequest, res: TaskResponse) {
       people.find((person) => person.id === String(task.assignee_id))?.name ||
       "미지정",
     savedCommitLabel,
-    hasPhoto: await hasTaskPhoto(task.photo, task.photo_url),
+    hasPhoto: hasTaskPhoto(task.photo),
     completedLate: completion?.late ?? false,
     completionDeadline: completion?.deadline ?? null,
     notice: "",
@@ -283,7 +283,7 @@ export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
   }).select("+photo.data");
 
   if (!task) return notFound(res);
-  return sendTaskPhoto(res, task.photo, task.photo_url);
+  return sendTaskPhoto(res, task.photo);
 }
 
 /**
@@ -420,7 +420,7 @@ async function renderCompletionPage(
     memoConfirmation: Boolean(confirmation),
     removeAttachment: confirmation?.removeAttachment ?? false,
     savedCommits,
-    hasSavedPhoto: await hasTaskPhoto(task.photo, task.photo_url),
+    hasSavedPhoto: hasTaskPhoto(task.photo),
     completedLate: taskCompletion(task)?.late ?? false,
     assigneeName,
   });
@@ -777,8 +777,7 @@ async function storeEvidence(
     return invalidForm(res, "스크린샷 교체와 제거 중 한 가지를 선택해주세요.");
   }
 
-  const hasPhoto = Boolean(photo) ||
-    await hasTaskPhoto(task.photo, task.photo_url);
+  const hasPhoto = Boolean(photo) || hasTaskPhoto(task.photo);
 
   if (removePhoto && !hasPhoto) {
     return invalidForm(res, "제거할 스크린샷이 없습니다.");
@@ -833,16 +832,10 @@ async function storeEvidence(
   if (body.memo !== undefined) change.set.memo = memo;
   if (body.editCommits === "1" || selected.length) change.set.commits = commits;
   if (addedShas.length) change.addedShas = addedShas;
-  if (photo) {
-    change.set.photo = photo;
-    change.unset = { photo_url: 1 };
-  }
+  if (photo) change.set.photo = photo;
 
   if (removePhoto) {
-    change.unset = {
-      photo: 1,
-      photo_url: 1,
-    };
+    change.unset = { photo: 1 };
 
     if (reopening) {
       change.set.is_done = false;

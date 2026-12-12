@@ -1,12 +1,8 @@
-import { constants } from "node:fs";
-import { open, type FileHandle } from "node:fs/promises";
 import { win32 } from "node:path";
-import { pipeline } from "node:stream/promises";
 import type { RequestHandler, Response } from "express";
 import multer from "multer";
 
 const maxFileSize = 5 * 1024 * 1024;
-const legacyUploads = new URL("../../public/uploads/", import.meta.url);
 
 const uploads = multer({
   storage: multer.memoryStorage(),
@@ -139,71 +135,19 @@ export function sendTaskAttachment(
   return res.send(attachment.data);
 }
 
-async function withLegacyPhoto(
-  legacyUrl?: string | null,
-  read?: (file: FileHandle, type: string, size: number) => Promise<void>,
-) {
-  const name = /^\/uploads\/([a-f0-9]{10}\.[a-z0-9]+)$/i.exec(
-    legacyUrl ?? "",
-  )?.[1];
-
-  if (!name) return false;
-
-  const file = await open(
-    new URL(name, legacyUploads),
-    constants.O_RDONLY | constants.O_NOFOLLOW,
-  ).catch((error) => {
-    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) return null;
-    throw error;
-  });
-
-  if (!file) return false;
-  try {
-    const stat = await file.stat();
-    if (!stat.isFile()) return false;
-
-    const prefix = Buffer.alloc(12);
-    const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
-    const type = photoType(prefix.subarray(0, bytesRead));
-
-    if (!type) return false;
-    await read?.(file, type, stat.size);
-    return true;
-  } finally {
-    await file.close();
-  }
-}
-
-export async function hasTaskPhoto(
-  photo: StoredPhoto | null | undefined,
-  legacyUrl?: string | null,
-) {
+export function hasTaskPhoto(photo: StoredPhoto | null | undefined) {
   if (photo?.data) return Boolean(photoType(photo.data));
   const types = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-  return types.includes(photo?.contentType ?? "") || withLegacyPhoto(legacyUrl);
+  return types.includes(photo?.contentType ?? "");
 }
 
-export async function sendTaskPhoto(
+export function sendTaskPhoto(
   res: Response,
   photo: StoredPhoto | null | undefined,
-  legacyUrl?: string | null,
 ) {
-  if (photo?.data) {
-    const type = photoType(photo.data);
-    if (!type) return res.sendStatus(404);
-    setFileHeaders(res, type);
-    return res.send(photo.data);
-  }
-
-  const found = await withLegacyPhoto(legacyUrl, async (file, type, size) => {
-    setFileHeaders(res, type);
-    res.set("Content-Length", String(size));
-    if (res.req.method === "HEAD") {
-      res.end();
-    } else {
-      await pipeline(file.createReadStream({ start: 0 }), res);
-    }
-  });
-
-  if (!found) return res.sendStatus(404);
+  if (!photo?.data) return res.sendStatus(404);
+  const type = photoType(photo.data);
+  if (!type) return res.sendStatus(404);
+  setFileHeaders(res, type);
+  return res.send(photo.data);
 }

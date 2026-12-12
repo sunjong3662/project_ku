@@ -221,15 +221,8 @@ export const discordCallback = async (req: Request, res: Response) => {
     await regenerateSession(req);
     req.session.userId = user._id.toString();
     await saveSession(req);
-    let nextPage = "/projects";
-    if (
-      typeof pendingInvite === "string" &&
-      /^[A-Za-z0-9_-]{32}$/.test(pendingInvite)
-    ) {
-      nextPage = `/invite/${pendingInvite}`;
-    }
 
-    res.redirect(nextPage);
+    res.redirect(pendingInvite ? `/invite/${pendingInvite}` : "/projects");
   } catch {
     sendAuthError(req, res,
       500, "로그인을 처리하지 못했습니다. 다시 시도해주세요.");
@@ -303,10 +296,8 @@ export async function githubCallback(req: Request, res: Response) {
   const { code, state } = req.query;
 
   if (
-    !flow ||
+    !flow?.verifier ||
     flow.userId !== req.session.userId ||
-    !flow.verifier ||
-    typeof state !== "string" ||
     state !== flow.state
   ) {
     return res.status(400).send("GitHub 연동 요청이 일치하지 않습니다.");

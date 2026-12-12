@@ -779,13 +779,14 @@ describe("OAuth authentication", { concurrency: false }, () => {
   );
 
   it(
-    "does not redirect to an arbitrary pending-invite destination",
+    "rejects a malformed invite before saving a post-login destination",
     async () => {
       const flow = await beginLogin();
-      await replaceSession(flow.sessionId, {
-        ...flow.sessionData,
-        pendingInvite: "https://example.invalid",
-      });
+      const invite = await request("/invite/invalid", { cookie: flow.cookie });
+      const sessions = await allSessions();
+
+      assert.equal(invite.status, 404);
+      assert.equal(sessions[flow.sessionId].pendingInvite, undefined);
 
       const response = await completeLogin(flow);
 

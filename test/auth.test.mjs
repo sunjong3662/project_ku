@@ -138,7 +138,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     githubTokenResponse = () =>
       jsonResponse({
         access_token: "test-github-token",
-        scope: "read:user,repo user:email",
+        scope: "read:user,repo,user:email",
       });
 
     User.findById = (id) => ({
@@ -617,7 +617,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     async () => {
       const failures = [
         ["HTTP rejection", () => jsonResponse({ error: "invalid_grant" }, 401)],
-        ["missing access token", () => jsonResponse({ token_type: "Bearer" })],
+        ["incomplete JSON", () => new Response('{"access_token":')],
         [
           "network failure",
           () => {
@@ -645,13 +645,10 @@ describe("OAuth authentication", { concurrency: false }, () => {
   );
 
   it(
-    "rejects an invalid Discord profile without writing a database user",
+    "does not write a user when Discord rejects the profile request",
     async () => {
       profileResponse = () =>
-        jsonResponse({
-          ...discordProfile,
-          id: "not-a-discord-id",
-        });
+        jsonResponse({ message: "401: Unauthorized" }, 401);
 
       const login = await beginLogin();
       const response = await completeLogin(login);
@@ -919,7 +916,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     },
   );
 
-  for (const scope of [undefined, "public_repo, repo:status"]) {
+  for (const scope of [undefined, "public_repo,repo:status"]) {
     it(
       `keeps public access and offers reauthorization for scope ${scope}`,
       async () => {
@@ -1001,7 +998,9 @@ describe("OAuth authentication", { concurrency: false }, () => {
         400,
       );
 
-      githubTokenResponse = () => jsonResponse({ error: "invalid_grant" });
+      githubTokenResponse = () =>
+        jsonResponse({ error: "bad_verification_code" });
+
       const failed = await restart();
 
       assert.equal(

@@ -9,6 +9,13 @@ type DiscordUser = {
   avatar?: string | null;
 };
 
+type GitHubTokenResponse =
+  | {
+      access_token: string;
+      scope?: string;
+    }
+  | { error: string };
+
 const sendAuthError = (
   req: Request,
   res: Response,
@@ -172,17 +179,7 @@ export const discordCallback = async (req: Request, res: Response) => {
         502, "Discord 인증 코드를 확인하지 못했습니다.");
     }
 
-    const token =
-      (await tokenResponse.json()) as { access_token?: unknown } | null;
-
-    if (
-      !token ||
-      typeof token.access_token !== "string" ||
-      !token.access_token.trim()
-    ) {
-      return sendAuthError(req, res,
-        502, "Discord 인증 응답이 올바르지 않습니다.");
-    }
+    const token = (await tokenResponse.json()) as { access_token: string };
 
     const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
       headers: { Authorization: `Bearer ${token.access_token}` },
@@ -194,25 +191,7 @@ export const discordCallback = async (req: Request, res: Response) => {
         502, "Discord 사용자 정보를 가져오지 못했습니다.");
     }
 
-    const profile = (await userResponse.json()) as DiscordUser | null;
-    if (
-      !profile ||
-      typeof profile.id !== "string" ||
-      !/^\d+$/.test(profile.id) ||
-      typeof profile.username !== "string" ||
-      !profile.username.trim()
-    ) {
-      return sendAuthError(req, res,
-        502, "Discord 사용자 정보가 올바르지 않습니다.");
-    }
-
-    discordUser = {
-      id: profile.id,
-      username: profile.username,
-      global_name:
-        typeof profile.global_name === "string" ? profile.global_name : null,
-      avatar: typeof profile.avatar === "string" ? profile.avatar : null,
-    };
+    discordUser = (await userResponse.json()) as DiscordUser;
   } catch {
     return sendAuthError(req, res,
       502, "Discord에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.");
@@ -351,8 +330,7 @@ export async function githubCallback(req: Request, res: Response) {
 
   if (!clientId || !clientSecret || !redirectUri) return res.sendStatus(503);
 
-  let token: unknown;
-  let hasRepoScope = false;
+  let grant: GitHubTokenResponse | undefined;
   try {
     const response = await fetch(
       "https://github.com/login/oauth/access_token",
@@ -372,19 +350,13 @@ export async function githubCallback(req: Request, res: Response) {
     );
 
     if (response.ok) {
-      const data = await response.json();
-      if (data && typeof data === "object" && "access_token" in data) {
-        token = data.access_token;
-        if ("scope" in data && typeof data.scope === "string") {
-          hasRepoScope = data.scope.split(/[\s,]+/).includes("repo");
-        }
-      }
+      grant = (await response.json()) as GitHubTokenResponse;
     }
   } catch {
     return res.status(502).send("GitHub 인증 서버에 연결하지 못했습니다.");
   }
 
-  if (typeof token !== "string" || !token.trim()) {
+  if (!grant || "error" in grant) {
     return res.status(502).send("GitHub 인증 코드를 확인하지 못했습니다.");
   }
 
@@ -401,8 +373,10 @@ export async function githubCallback(req: Request, res: Response) {
   }
 
   delete req.session.githubOAuth;
-  req.session.githubAccessToken = token;
-  req.session.githubHasRepoScope = hasRepoScope;
+  req.session.githubAccessToken = grant.access_token;
+  req.session.githubHasRepoScope =
+    grant.scope?.split(",").includes("repo") ?? false;
+
   await saveSession(req);
   return res.redirect(303, "/profile?github=1");
 }

@@ -25,17 +25,13 @@ export function isGitHubRepository(name: unknown): name is string {
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-async function fetchList(
+async function fetchList<T>(
   token: string,
   url: URL,
   allPages: boolean,
   allowEmptyRepo = false,
-): Promise<unknown[]> {
-  const items: unknown[] = [];
+): Promise<T[]> {
+  const items: T[] = [];
   url.searchParams.set("per_page", "100");
   for (let page = 1; ; page++) {
     url.searchParams.set("page", String(page));
@@ -85,12 +81,13 @@ async function fetchList(
       }
     }
 
-    const records: unknown = await response.json().catch(() => null);
-    if (!Array.isArray(records)) {
+    try {
+      const records = (await response.json()) as T[];
+      items.push(...records);
+    } catch {
       throw new GitHubApiError(502, "GitHub 응답 형식이 올바르지 않습니다.");
     }
 
-    for (const record of records) items.push(record);
     const link = response.headers.get("link") ?? "";
     if (!allPages || !/<[^>]+>;\s*rel="next"/.test(link)) return items;
   }
@@ -101,12 +98,8 @@ export async function getRepositories(req: Request): Promise<Repository[]> {
   if (!token) return [];
   const url = new URL("https://api.github.com/user/repos");
   url.searchParams.set("sort", "created");
-  const rows = await fetchList(token, url, true);
-  return rows.flatMap((row) =>
-    isRecord(row) && isGitHubRepository(row.full_name)
-      ? [{ full_name: row.full_name }]
-      : [],
-  );
+  const rows = await fetchList<Repository>(token, url, true);
+  return rows.map((repo) => ({ full_name: repo.full_name }));
 }
 
 function repoEndpoint(repo: string, resource: "branches" | "commits") {
@@ -123,16 +116,14 @@ export async function getBranches(
 ): Promise<Branch[]> {
   const token = req.session.githubAccessToken;
   if (!token || !repo) return [];
-  const rows = await fetchList(
+  const rows = await fetchList<Branch>(
     token,
     repoEndpoint(repo, "branches"),
     true,
     true,
   );
 
-  return rows.flatMap((row) =>
-    isRecord(row) && typeof row.name === "string" ? [{ name: row.name }] : [],
-  );
+  return rows.map((branch) => ({ name: branch.name }));
 }
 
 export async function getCommits(
@@ -146,25 +137,10 @@ export async function getCommits(
   const url = repoEndpoint(repo, "commits");
   url.searchParams.set("sha", branch);
   if (since) url.searchParams.set("since", since.toISOString());
-  const rows = await fetchList(token, url, false, true);
-  return rows.flatMap((row) => {
-    if (
-      !isRecord(row) ||
-      typeof row.sha !== "string" ||
-      !isRecord(row.commit) ||
-      typeof row.commit.message !== "string"
-    )
-      return [];
-
-    return [
-      {
-        sha: row.sha,
-        commit: { message: row.commit.message.split(/\r?\n/, 1)[0] ?? "" },
-        author:
-          isRecord(row.author) && typeof row.author.login === "string"
-            ? { login: row.author.login }
-            : null,
-      },
-    ];
-  });
+  const rows = await fetchList<Commit>(token, url, false, true);
+  return rows.map(({ sha, commit, author }) => ({
+    sha,
+    commit: { message: commit.message.split(/\r?\n/, 1)[0] ?? "" },
+    author: author ? { login: author.login } : null,
+  }));
 }

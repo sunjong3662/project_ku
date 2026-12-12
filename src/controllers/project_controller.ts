@@ -22,6 +22,7 @@ import {
 import {
   projectFieldInputs,
   projectFieldLimits,
+  projectFieldRows,
   projectFieldTypes,
   readProjectFields,
 } from "../module/project_fields.js";
@@ -81,7 +82,7 @@ function readProjectForm(
       title: values.title,
       description: values.description,
       git_repo: values.git_repo,
-      custom_fields: custom.fields,
+      ...custom.fields,
     },
   };
 }
@@ -420,6 +421,7 @@ export async function getProject(req: Request, res: Response) {
     project: {
       ...project,
       git_repo: projectRepository(project),
+      custom_fields: projectFieldRows(project.custom_fields),
     },
     weekTasks: tasksForWeek(week),
     nextWeekTasks: tasksForWeek(week + 1),
@@ -437,7 +439,7 @@ export async function editProject(req: Request, res: Response) {
   return renderForm(req, res, project, {
     ...project,
     git_repo: projectRepository(project),
-    custom_fields: projectFieldInputs(project.custom_fields || []),
+    custom_fields: projectFieldInputs(projectFieldRows(project.custom_fields)),
   });
 }
 
@@ -448,30 +450,18 @@ export async function updateProject(req: Request, res: Response) {
   const { values, errors, fields } = readProjectForm(
     req.body ?? {},
     projectRepository(project),
-    project.custom_fields || [],
+    projectFieldRows(project.custom_fields),
   );
 
   if (Object.keys(errors).length)
     return renderForm(req, res, project, values, errors);
-
-  const changes: Partial<typeof fields> = { ...fields };
-  if (
-    ![
-      "custom_fields",
-      "custom_fields_present",
-      "custom_label",
-      "custom_type",
-      "custom_value",
-    ].some((key) => Object.hasOwn(req.body ?? {}, key))
-  )
-    delete changes.custom_fields;
 
   const updated = await Project.findOneAndUpdate(
     {
       _id: project._id,
       owner_id: req.session.userId!,
     },
-    { $set: changes },
+    { $set: fields },
     { runValidators: true },
   );
 

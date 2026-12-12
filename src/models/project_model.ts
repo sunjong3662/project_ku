@@ -1,12 +1,7 @@
 import mongoose from "mongoose";
 import { isGitHubRepository } from "../module/github_module.js";
-import {
-  projectFieldLimits,
-  projectFieldTypes,
-  validProjectFieldValue,
-} from "../module/project_fields.js";
-
-import type { ProjectField } from "../module/project_fields.js";
+import { validProjectFieldMap } from "../module/project_fields.js";
+import type { ProjectFieldValue } from "../module/project_fields.js";
 
 export const maxProjectWeeks = 52;
 
@@ -17,7 +12,7 @@ type ProjectData = {
   invite_expires_at?: Date;
   title: string;
   description: string;
-  custom_fields: ProjectField[];
+  custom_fields: Map<string, ProjectFieldValue>;
   git_repo?: string;
   total_weeks?: number;
   created_at: Date;
@@ -27,27 +22,6 @@ type ProjectData = {
 export function projectRepository(project: Pick<ProjectData, "git_repo">) {
   return isGitHubRepository(project.git_repo) ? project.git_repo : "";
 }
-
-const fieldSchema = new mongoose.Schema(
-  {
-    label: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: projectFieldLimits.label,
-    },
-    type: {
-      type: String,
-      required: true,
-      enum: Object.keys(projectFieldTypes),
-    },
-    value: {
-      type: mongoose.Schema.Types.Mixed,
-      required: true,
-    },
-  },
-  { _id: false },
-);
 
 const projectSchema = new mongoose.Schema<ProjectData>(
   {
@@ -83,19 +57,11 @@ const projectSchema = new mongoose.Schema<ProjectData>(
       default: "",
     },
     custom_fields: {
-      type: [fieldSchema],
-      default: [],
+      type: Map,
+      of: mongoose.Schema.Types.Mixed,
+      default: () => new Map(),
       validate: {
-        validator: (fields: ProjectField[]) =>
-          fields.length <= projectFieldLimits.count &&
-          new Set(
-            fields.map((field) =>
-              field.label?.trim().toLocaleLowerCase("ko-KR"),
-            ),
-          ).size === fields.length &&
-          fields.every((field) =>
-            validProjectFieldValue(field.type, field.value),
-          ),
+        validator: validProjectFieldMap,
         message: "추가 필드의 이름·자료형·값을 확인해주세요.",
       },
     },

@@ -278,10 +278,12 @@ describe("Project CRUD", { concurrency: false }, () => {
     Project.create = async ([values], options) => {
       assertTransaction(options);
       recordCall("create", values);
-      await new Project(values).validate();
+      const document = new Project(values);
+      await document.validate();
       const record = {
         ...seed(String(values.owner_id), values.title, values.created_at),
         ...values,
+        custom_fields: document.toObject({ flattenMaps: true }).custom_fields,
       };
 
       records.set(String(record._id), record);
@@ -1971,7 +1973,10 @@ describe("Project CRUD", { concurrency: false }, () => {
         const { id } = await create(auth, plans);
 
         assert.equal(records.get(id).total_weeks, 52);
-        assert.deepEqual(records.get(id).custom_fields, fields);
+        assert.deepEqual(
+          records.get(id).custom_fields,
+          Object.fromEntries(fields.map(({ label, value }) => [label, value])),
+        );
         assert.equal(records.get(id).description.length, 2000);
         assert.equal(taskRows.size, 1040);
 

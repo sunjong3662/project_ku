@@ -40,6 +40,7 @@ function copy(value) {
 
   if (value instanceof Date) return new Date(value);
   if (Buffer.isBuffer(value)) return Buffer.from(value);
+  if (value instanceof Map) return copy(Object.fromEntries(value));
   if (Array.isArray(value)) return value.map(copy);
   if (value && typeof value === "object")
     return Object.fromEntries(
@@ -150,7 +151,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
       title: "팀 협업 확인",
       description: "팀 초대와 작업을 확인하는 분리된 테스트 프로젝트입니다.",
       git_repo: "",
-    }).toObject(),
+    }).toObject({ flattenMaps: true }),
     __v: 0,
     created_at: new Date(),
     updated_at: new Date(),
@@ -230,7 +231,7 @@ export async function startTeamFixture({ port = 0 } = {}) {
         const document = new model(value);
         await document.validate();
         const row = {
-          ...document.toObject(),
+          ...document.toObject({ flattenMaps: true }),
           __v: 0,
         };
 

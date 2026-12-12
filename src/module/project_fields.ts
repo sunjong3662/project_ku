@@ -12,10 +12,11 @@ export const projectFieldLimits = {
 };
 
 export type ProjectFieldType = keyof typeof projectFieldTypes;
+export type ProjectFieldValue = string | number | boolean | Date;
 export type ProjectField = {
   label: string;
   type: ProjectFieldType;
-  value: string | number | boolean | Date;
+  value: ProjectFieldValue | null;
 };
 
 type FieldInput = {
@@ -33,6 +34,36 @@ function validDay(value: unknown): value is string {
   return (
     Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
   );
+}
+
+function fieldType(value: unknown): ProjectFieldType | undefined {
+  if (value instanceof Date) return "date";
+  const type = typeof value;
+  if (type === "string" || type === "number" || type === "boolean") return type;
+}
+
+export function projectFieldRows(
+  fields?:
+    | Map<string, ProjectFieldValue>
+    | Record<string, ProjectFieldValue>
+    | ProjectField[],
+): ProjectField[] {
+  if (!fields) return [];
+  if (Array.isArray(fields)) return fields;
+
+  const entries = fields instanceof Map ? fields : Object.entries(fields);
+  const rows: ProjectField[] = [];
+  for (const [label, value] of entries) {
+    const type = fieldType(value);
+    if (!type) continue;
+    rows.push({
+      label,
+      type,
+      value,
+    });
+  }
+
+  return rows;
 }
 
 export function projectFieldInputs(
@@ -54,11 +85,11 @@ export function projectFieldInputs(
   });
 }
 
-export function validProjectFieldValue(
-  type: string,
+function validProjectFieldValue(
+  type: string | undefined,
   value: unknown,
-): value is ProjectField["value"] {
-  if (!Object.hasOwn(projectFieldTypes, type)) return false;
+): value is ProjectFieldValue {
+  if (!type || !Object.hasOwn(projectFieldTypes, type)) return false;
   if (type === "string")
     return (
       typeof value === "string" &&
@@ -81,6 +112,33 @@ export function validProjectFieldValue(
   );
 }
 
+function validFieldKey(label: string) {
+  return (
+    label.length > 0 && label.length <= projectFieldLimits.label &&
+    label === label.trim() && !label.startsWith("$") &&
+    !label.includes(".") && !label.includes("\0") &&
+    !["__proto__", "prototype", "constructor"].includes(label)
+  );
+}
+
+export function validProjectFieldMap(fields: Map<string, unknown>) {
+  if (!(fields instanceof Map) || fields.size > projectFieldLimits.count)
+    return false;
+
+  const labels = new Set<string>();
+  for (const [label, value] of fields) {
+    const key = label.toLocaleLowerCase("ko-KR");
+    if (
+      !validFieldKey(label) || labels.has(key) ||
+      !validProjectFieldValue(fieldType(value), value)
+    ) return false;
+
+    labels.add(key);
+  }
+
+  return true;
+}
+
 export function readProjectFields(
   body: Record<string, unknown>,
   current: readonly ProjectField[] = [],
@@ -95,7 +153,7 @@ export function readProjectFields(
   if (!hasForm && !Object.hasOwn(body, "custom_fields")) {
     return {
       values: projectFieldInputs(current),
-      fields: [...current],
+      fields: undefined,
       error: "",
     };
   }
@@ -151,9 +209,9 @@ export function readProjectFields(
       `추가 필드는 최대 ${projectFieldLimits.count}개까지 등록할 수 있습니다.`,
     );
 
-  const values: FieldInput[] = [],
-    fields: ProjectField[] = [],
-    labels = new Set<string>();
+  const values: FieldInput[] = [];
+  const fields = new Map<string, ProjectFieldValue>();
+  const labels = new Set<string>();
 
   for (const [index, row] of rows
     .slice(0, projectFieldLimits.count + 1)
@@ -189,6 +247,8 @@ export function readProjectFields(
       fail(
         `${index + 1}번째 필드 이름은 1자 이상 ${projectFieldLimits.label}자 이하로 입력해주세요.`,
       );
+    } else if (!validFieldKey(label)) {
+      fail(`${index + 1}번째 필드 이름은 사용할 수 없습니다. 다른 이름을 입력해주세요.`);
     }
 
     const key = label.toLocaleLowerCase("ko-KR");
@@ -229,16 +289,12 @@ export function readProjectFields(
       continue;
     }
 
-    fields.push({
-      label,
-      type: type as ProjectFieldType,
-      value,
-    });
+    fields.set(label, value);
   }
 
   return {
     values,
-    fields,
+    fields: { custom_fields: fields },
     error,
   };
 }

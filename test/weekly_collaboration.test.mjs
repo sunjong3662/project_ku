@@ -91,10 +91,10 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       );
 
       assert.equal(project.total_weeks, 2);
-      assert.deepEqual(
-        project.custom_fields.map((field) => field.value),
-        [0, false],
-      );
+      assert.deepEqual(project.custom_fields, {
+        예산: 0,
+        "발표 완료": false,
+      });
 
       assert.deepEqual(
         tasks.map((task) => task.scrum_week),
@@ -219,10 +219,10 @@ describe("Weekly plans with team collaboration", { concurrency: false }, () => {
       );
 
       assert.equal(project.total_weeks, 2);
-      assert.deepEqual(
-        project.custom_fields.map((field) => field.value),
-        [0, false],
-      );
+      assert.deepEqual(project.custom_fields, {
+        예산: 0,
+        "발표 완료": false,
+      });
     },
   );
 

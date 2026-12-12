@@ -57,6 +57,16 @@ function formFields(fields, { title = "팀 협업 확인", description = "" } = 
   return form;
 }
 
+function editRows(html) {
+  const rows = new Map();
+  for (const row of html.split("data-custom-field-row").slice(1)) {
+    const label = row.match(/name="custom_label"[^>]*\bvalue="([^"]+)"/)?.[1];
+    if (label) rows.set(label, row);
+  }
+
+  return rows;
+}
+
 async function joinMember() {
   const member = await fixture.login(memberId);
 
@@ -113,6 +123,7 @@ describe("Typed project fields", { concurrency: false }, () => {
             field("예산", "number", 0),
             field("발표 완료", "boolean", false),
             field("발표일", "date", "2028-02-29"),
+            field("일정 코드", "string", "2028-02-29"),
           ],
         },
         owner,
@@ -127,22 +138,33 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       const fields = fixture.state.projects.get(id).custom_fields;
 
-      assert.deepEqual(fields.slice(0, 3), [
-        field("과목명", "string", "고급 웹 프로그래밍"),
-        field("예산", "number", 0),
-        field("발표 완료", "boolean", false),
-      ]);
-
-      assert.equal(fields[3].type, "date");
-      assert.ok(fields[3].value instanceof Date);
-      assert.equal(fields[3].value.toISOString(), "2028-02-29T00:00:00.000Z");
-      assert.ok(fields.every((row) => row._id === undefined));
+      assert.deepEqual(fields, {
+        과목명: "고급 웹 프로그래밍",
+        예산: 0,
+        "발표 완료": false,
+        발표일: new Date("2028-02-29T00:00:00.000Z"),
+        "일정 코드": "2028-02-29",
+      });
 
       const edit = await (
         await fixture.request(`/project/${id}/edit`, { cookie: owner.cookie })
       ).text();
 
-      assert.match(edit, /name="custom_type"/);
+      const selectedTypes = {};
+      const typeSelect = /name="custom_type"[^>]*>([\s\S]*?)<\/select>/;
+      const selectedOption = /<option value="(\w+)"\s+selected/;
+      for (const [label, row] of editRows(edit)) {
+        const options = row.match(typeSelect)[1];
+        selectedTypes[label] = options.match(selectedOption)[1];
+      }
+
+      assert.deepEqual(selectedTypes, {
+        과목명: "string",
+        예산: "number",
+        "발표 완료": "boolean",
+        발표일: "date",
+        "일정 코드": "string",
+      });
       assert.match(edit, /value="0"/);
       assert.ok(edit.includes("2028-02-29"));
       assert.ok(edit.includes("false"));
@@ -171,12 +193,12 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.equal(savedFields()[0].value, -12.5);
-      assert.equal(savedFields()[1].value, false);
-      assert.equal(
-        savedFields()[2].value.toISOString(),
-        "2026-12-10T00:00:00.000Z",
-      );
+      assert.deepEqual(savedFields(), {
+        예산: -12.5,
+        완료: false,
+        발표일: new Date("2026-12-10T00:00:00.000Z"),
+        과목: "웹",
+      });
 
       assert.equal(
         (
@@ -188,10 +210,10 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.deepEqual(savedFields(), [
-        field("과목", "string", "웹"),
-        field("예산", "string", "12.5"),
-      ]);
+      assert.deepEqual(savedFields(), {
+        과목: "웹",
+        예산: "12.5",
+      });
 
       assert.equal(
         (
@@ -204,7 +226,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.deepEqual(savedFields(), []);
+      assert.deepEqual(savedFields(), {});
     },
   );
 
@@ -223,10 +245,10 @@ describe("Typed project fields", { concurrency: false }, () => {
           303,
         );
 
-        assert.deepEqual(
-          savedFields().map((row) => row.value),
-          [value, value],
-        );
+        assert.deepEqual(savedFields(), {
+          "공개 여부": value,
+          "발표 완료": value,
+        });
 
         const html = await (
           await fixture.request(projectPath, { cookie: owner.cookie })
@@ -250,23 +272,17 @@ describe("Typed project fields", { concurrency: false }, () => {
           await fixture.request(projectPath + "/edit", { cookie: owner.cookie })
         ).text();
 
-        const visibility = edit.match(
-          /<select\b[^>]*id="customFieldValue0"[\s\S]*?<\/select>/,
-        )[0];
-
-        const general = edit.match(
-          /<select\b[^>]*id="customFieldValue1"[\s\S]*?<\/select>/,
-        )[0];
+        const rows = editRows(edit);
 
         assert.match(
-          visibility,
+          rows.get("공개 여부"),
           new RegExp(
             `<option\\s+value="${value}"[^>]*selected[^>]*>\\s*${value ? "공개" : "비공개"}\\s*</option>`,
           ),
         );
 
         assert.match(
-          general,
+          rows.get("발표 완료"),
           new RegExp(
             `<option\\s+value="${value}"[^>]*selected[^>]*>\\s*${value ? "참" : "거짓"}\\s*</option>`,
           ),
@@ -313,7 +329,7 @@ describe("Typed project fields", { concurrency: false }, () => {
       });
 
       assert.equal(blank.status, 303);
-      assert.deepEqual(savedFields(), []);
+      assert.deepEqual(savedFields(), {});
     },
   );
 
@@ -343,6 +359,13 @@ describe("Typed project fields", { concurrency: false }, () => {
 
       assert.deepEqual(savedFields(), legacy);
       assert.equal((await update(legacy)).status, 400);
+
+      const repaired = [legacy[0], field("예산", "number", 0)];
+      assert.equal((await update(repaired)).status, 303);
+      assert.deepEqual(savedFields(), {
+        과목: "웹",
+        예산: 0,
+      });
 
       delete savedProject().custom_fields;
       for (const url of [projectPath, projectPath + "/edit"]) {
@@ -408,6 +431,9 @@ describe("Typed project fields", { concurrency: false }, () => {
         [field("설명", "string", "가".repeat(301))],
         [field("Budget", "number", 1), field(" budget ", "number", 2)],
         [field("", "string", "이름 없는 값")],
+        ...["버전.1", "$예산", "prototype", "constructor", "__proto__"].map(
+          (label) => [field(label, "string", "값")],
+        ),
       ];
 
       for (const fields of invalid) {
@@ -428,7 +454,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.equal(savedFields().length, 10);
+      assert.equal(Object.keys(savedFields()).length, 10);
     },
   );
 
@@ -558,7 +584,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         403,
       );
 
-      assert.deepEqual(savedFields(), [field("예산", "number", 50000)]);
+      assert.deepEqual(savedFields(), { 예산: 50000 });
     },
   );
 
@@ -606,7 +632,7 @@ describe("Typed project fields", { concurrency: false }, () => {
   );
 
   it(
-    "lists fields below the start date in saved order when members revisit",
+    "shows custom fields below the start date without storing their order",
     async () => {
       savedProject().total_weeks = 2;
       const member = await joinMember();
@@ -633,18 +659,33 @@ describe("Typed project fields", { concurrency: false }, () => {
       assert.deepEqual(labels(await openDetails()), baseLabels);
       const fields = [
         field("비용", "number", 0),
+        field("10", "string", "첫 항목"),
+        field("2", "string", "다음 항목"),
         field("담당 팀", "string", "개발팀"),
       ];
 
       assert.equal((await update(fields)).status, 303);
+      assert.equal(Object.hasOwn(savedProject(), "custom_field_order"), false);
       const details = await openDetails();
-      assert.deepEqual(labels(details), [...baseLabels, "비용", "담당 팀"]);
+      const displayed = labels(details);
+      assert.deepEqual(displayed.slice(0, baseLabels.length), baseLabels);
+      const customLabels = displayed.slice(baseLabels.length);
+      const expectedLabels = fields.map(({ label }) => label).sort();
+      assert.deepEqual(customLabels.toSorted(), expectedLabels);
       assert.match(details, /<dt>비용<\/dt>\s*<dd[^>]*>\s*0\s*<\/dd>/);
       assert.match(
         details,
         /<dt>담당 팀<\/dt>\s*<dd[^>]*>\s*개발팀\s*<\/dd>/,
       );
 
+      savedProject().custom_field_order = customLabels.toReversed();
+      assert.deepEqual(labels(await openDetails()), displayed);
+
+      const edit = await (
+        await fixture.request(projectPath + "/edit", { cookie: owner.cookie })
+      ).text();
+
+      assert.deepEqual([...editRows(edit).keys()].sort(), expectedLabels);
       assert.equal((await update([])).status, 303);
       assert.deepEqual(labels(await openDetails()), baseLabels);
     },
@@ -666,7 +707,7 @@ describe("Typed project fields", { concurrency: false }, () => {
 
         assert.equal(response.status, 400);
         assert.equal(fixture.state.writes.length, writes);
-        assert.deepEqual(savedFields(), original);
+        assert.deepEqual(savedFields(), { "유지할 항목": "기존 값" });
       }
 
       assert.equal(
@@ -674,7 +715,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.deepEqual(savedFields(), []);
+      assert.deepEqual(savedFields(), {});
     },
   );
 
@@ -691,7 +732,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         assert.equal(response.status, 400);
         assert.ok((await response.text()).includes(value));
         assert.equal(fixture.state.writes.length, writes);
-        assert.equal(savedFields()[0].value, 12.5);
+        assert.equal(savedFields().예산, 12.5);
       }
 
       assert.equal(
@@ -699,7 +740,7 @@ describe("Typed project fields", { concurrency: false }, () => {
         303,
       );
 
-      assert.equal(savedFields()[0].value, 0);
+      assert.equal(savedFields().예산, 0);
     },
   );
 
@@ -724,8 +765,8 @@ describe("Typed project fields", { concurrency: false }, () => {
       });
 
       assert.equal(response.status, 303);
-      assert.equal(savedFields().length, 10);
-      assert.equal(savedFields()[9].value, "나".repeat(300));
+      assert.equal(Object.keys(savedFields()).length, 10);
+      assert.equal(savedFields()[fields[9].label], "나".repeat(300));
     },
   );
 
@@ -733,46 +774,49 @@ describe("Typed project fields", { concurrency: false }, () => {
     "enforces stored value types and bounds through the Mongoose schema " +
       "as well",
     async () => {
-      for (const row of [
-        field("숫자", "number", "12"),
-        field("숫자", "number", NaN),
-        field("숫자", "number", Infinity),
-        field("숫자", "number", Number.MAX_SAFE_INTEGER + 1),
-        field("숫자", "number", null),
-        field("불리언", "boolean", "false"),
-        field("불리언", "boolean", undefined),
-        field("날짜", "date", "2026-12-09"),
-        field("날짜", "date", new Date("invalid")),
-        field("문자", "string", {}),
-        field("문자", "string", "   "),
-        field("값", "array", []),
+      for (const customFields of [
+        { 숫자: NaN },
+        { 숫자: Infinity },
+        { 숫자: Number.MAX_SAFE_INTEGER + 1 },
+        { 숫자: null },
+        { 불리언: undefined },
+        { 날짜: new Date("invalid") },
+        { 날짜: new Date("2026-12-09T09:00:00Z") },
+        { 문자: {} },
+        { 문자: "   " },
+        { 값: [] },
+        { "버전.1": "값" },
+        {
+          Budget: 1,
+          budget: 2,
+        },
       ]) {
         const document = new Project({
           owner_id: ownerId,
           title: "스키마 확인",
-          custom_fields: [row],
+          custom_fields: customFields,
         });
 
-        await assert.rejects(
-          document.validate(),
-          `Reject stored field ${row.type}`,
-        );
+        await assert.rejects(document.validate());
       }
 
       const document = new Project({
         owner_id: ownerId,
         title: "스키마 확인",
-        custom_fields: [
-          field("숫자", "number", 0),
-          field("불리언", "boolean", false),
-          field("날짜", "date", new Date("2026-12-09T00:00:00.000Z")),
-        ],
+        custom_fields: {
+          숫자: 0,
+          불리언: false,
+          문자: "false",
+          날짜: new Date("2026-12-09T00:00:00.000Z"),
+        },
       });
 
       await document.validate();
 
-      assert.equal(document.custom_fields[0].value, 0);
-      assert.equal(document.custom_fields[1].value, false);
+      assert.ok(document.custom_fields instanceof Map);
+      assert.equal(document.custom_fields.get("숫자"), 0);
+      assert.equal(document.custom_fields.get("불리언"), false);
+      assert.equal(document.custom_fields.get("문자"), "false");
     },
   );
 });

@@ -28,7 +28,7 @@
         let theme = overdue ? 'danger' : 'secondary';
         let status = overdue ? '기한 지남' : '미완료';
         if (task.is_done) {
-          const late = taskCompletion(task)?.late;
+          const late = completionForTask(task)?.late;
           theme = late ? 'warning' : 'success';
           status = late ? '마감 후 완료' : '완료';
         }

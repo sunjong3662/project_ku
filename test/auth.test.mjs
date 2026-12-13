@@ -8,6 +8,7 @@ import methodOverride from "method-override";
 import mongoose from "mongoose";
 import { authRouter } from "../dist/routers/auth_router.js";
 import { projectRouter } from "../dist/routers/project_router.js";
+import { projectRouter } from "../dist/routers/project_router.js";
 import User from "../dist/models/user_model.js";
 import Project from "../dist/models/project_model.js";
 import {
@@ -118,10 +119,9 @@ async function beginLogin() {
 }
 
 async function completeLogin(login) {
-  return request(
-    `/auth/discord/callback?state=${login.state}&code=test-authorization-code`,
-    { cookie: login.cookie },
-  );
+  return request(`/auth/discord/callback?state=${login.state}&code=test-authorization-code`, {
+    cookie: login.cookie,
+  });
 }
 
 describe("OAuth authentication", { concurrency: false }, () => {
@@ -265,6 +265,7 @@ describe("OAuth authentication", { concurrency: false }, () => {
     );
 
     app.use(authRouter);
+    app.use(projectRouter);
     app.use(projectRouter);
     server = await new Promise((resolve, reject) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

@@ -71,7 +71,13 @@ export const discordLogin = async (req: Request, res: Response) => {
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
   const redirectUri = process.env.DISCORD_REDIRECT_URI;
+  const clientId = process.env.DISCORD_CLIENT_ID;
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+  const redirectUri = process.env.DISCORD_REDIRECT_URI;
 
+  if (!clientId || !clientSecret || !redirectUri) {
+    return sendAuthError(req, res, 503, "Discord 로그인 설정을 확인해주세요.");
+  }
   if (!clientId || !clientSecret || !redirectUri) {
     return sendAuthError(req, res, 503, "Discord 로그인 설정을 확인해주세요.");
   }
@@ -80,6 +86,13 @@ export const discordLogin = async (req: Request, res: Response) => {
   req.session.discordState = state;
   req.session.discordStateCreatedAt = Date.now();
 
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "identify",
+    state,
+  });
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -132,6 +145,9 @@ export const discordCallback = async (req: Request, res: Response) => {
   if (typeof code !== "string" || code.trim() === "") {
     return sendAuthError(req, res, 400, "Discord 인증 코드가 없습니다.");
   }
+  if (typeof code !== "string" || code.trim() === "") {
+    return sendAuthError(req, res, 400, "Discord 인증 코드가 없습니다.");
+  }
 
   const clientId = process.env.DISCORD_CLIENT_ID;
   const clientSecret = process.env.DISCORD_CLIENT_SECRET;
@@ -167,6 +183,10 @@ export const discordCallback = async (req: Request, res: Response) => {
       headers: { Authorization: `Bearer ${token.access_token}` },
       signal: AbortSignal.timeout(10000),
     });
+    const userResponse = await fetch("https://discord.com/api/v10/users/@me", {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+      signal: AbortSignal.timeout(10000),
+    });
 
     if (!userResponse.ok) {
       return sendAuthError(req, res,
@@ -198,6 +218,9 @@ export const discordCallback = async (req: Request, res: Response) => {
     if (!user) {
       return sendAuthError(req, res, 500, "사용자 정보를 저장하지 못했습니다.");
     }
+    if (!user) {
+      return sendAuthError(req, res, 500, "사용자 정보를 저장하지 못했습니다.");
+    }
 
     const pendingInvite = req.session.pendingInvite;
 
@@ -222,7 +245,16 @@ export const logout = (req: Request, res: Response) => {
       sendAuthError(req, res, 500, "로그아웃을 처리하지 못했습니다.");
       return;
     }
+  req.session.destroy((err) => {
+    if (err) {
+      sendAuthError(req, res, 500, "로그아웃을 처리하지 못했습니다.");
+      return;
+    }
 
+    const cookieName = process.env.SESSION_COOKIE_NAME || "projectku.sid";
+    res.clearCookie(cookieName, { path: "/" });
+    res.redirect("/login");
+  });
     const cookieName = process.env.SESSION_COOKIE_NAME || "projectku.sid";
     res.clearCookie(cookieName, { path: "/" });
     res.redirect("/login");

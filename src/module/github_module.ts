@@ -20,6 +20,10 @@ export class GitHubApiError extends Error {
     readonly status: number,
     message: string,
   ) {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -176,6 +180,10 @@ export async function getBranches(
 }
 
 export async function getCommits(
+  req: Request,
+  repo: string,
+  branch = "main",
+  since?: Date,
   req: Request,
   repo: string,
   branch = "main",

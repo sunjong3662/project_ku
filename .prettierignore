@@ -1,0 +1,13 @@
+node_modules/
+dist/
+public/vendor/
+public/uploads/
+public/images/
+.codex/
+.agents/
+docs/
+**/*.md
+package-lock.json
+
+# EJS는 태그·출력·줄바꿈을 보존하며 들여쓰기만 정리합니다.
+views/**/*.ejs

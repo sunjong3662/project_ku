@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 import mongoose from "mongoose";
 
 import Task, { taskCompletion } from "../models/task_model.js";
@@ -32,7 +33,7 @@ type TaskResponse = Response<
   }
 >;
 
-const lastWeeklyTaskMessage =
+export const lastWeeklyTaskMessage =
   "이 주차에는 작업이 하나만 남아 삭제할 수 없습니다. 작업 내용은 수정할 수 있습니다.";
 
 class LastWeeklyTask extends Error {}
@@ -44,9 +45,18 @@ const notFound = (res: Response) =>
     statusCode: 404,
     message: "작업 또는 프로젝트가 없거나 접근할 수 없습니다.",
   });
+const notFound = (res: Response) =>
+  res.status(404).render("error", {
+    title: "찾을 수 없습니다",
+    statusCode: 404,
+    message: "작업 또는 프로젝트가 없거나 접근할 수 없습니다.",
+  });
 
 const invalidForm = (res: Response, message: string) =>
   res.status(400).render("error", {
+    title: "입력 내용을 확인해주세요",
+    statusCode: 400,
+    message,
     title: "입력 내용을 확인해주세요",
     statusCode: 400,
     message,
@@ -102,6 +112,8 @@ export async function getTasks(req: TaskRequest, res: TaskResponse) {
   return res.render("projects/tasks", {
     title: "전체 작업",
     project_id: projectId,
+    tasks: assignedTasks,
+    people,
     tasks: assignedTasks,
     people,
     taskGroups,
@@ -205,6 +217,7 @@ export async function createTask(req: TaskRequest, res: TaskResponse) {
   });
 
   if (!created) return notFound(res);
+  notifyProject(projectId);
   return res.redirect(303, `/project/${projectId}/tasks`);
 }
 
@@ -223,7 +236,7 @@ async function canLeaveTaskWeek(
   return Boolean(sibling);
 }
 
-function savedCommitLabel(commit: string) {
+export function savedCommitLabel(commit: string) {
   const sha = savedCommitSha(commit);
   return sha ? commit.substring(0, 7) + commit.substring(sha.length) : commit;
 }
@@ -263,6 +276,8 @@ export async function getTask(req: TaskRequest, res: TaskResponse) {
  */
 export async function getTaskPhoto(req: TaskRequest, res: TaskResponse) {
   const task = await Task.findOne({
+    _id: req.params.id,
+    project_id: res.locals.project._id,
     _id: req.params.id,
     project_id: res.locals.project._id,
   }).select("+photo.data");
@@ -418,6 +433,15 @@ function readSelection(value: unknown): string[] | null {
     return null;
 
   return [...new Set<string>(items)];
+}
+
+function readAssignee(value: unknown, project: { owner_id: unknown; members?: unknown[] }) {
+  if (value === undefined || value === "" || value === null) return null;
+  return typeof value === "string" &&
+    mongoose.isObjectIdOrHexString(value) &&
+    projectMemberIds(project).includes(value)
+    ? value
+    : false;
 }
 
 function readAssignee(
@@ -700,7 +724,14 @@ async function storeEvidence(
     body.editCommits === "1"
       ? storedCommits.filter((_, index) => keptIndexes.has(index))
       : [...storedCommits];
+  const commits =
+    body.editCommits === "1"
+      ? storedCommits.filter((_, index) => keptIndexes.has(index))
+      : [...storedCommits];
 
+  const addedShas = selected.filter(
+    (sha) => !storedCommits.some((commit) => savedCommitSha(commit) === sha),
+  );
   const addedShas = selected.filter(
     (sha) => !storedCommits.some((commit) => savedCommitSha(commit) === sha),
   );
@@ -870,6 +901,7 @@ export async function deleteTask(req: TaskRequest, res: TaskResponse) {
   }
 
   try {
+    const deleted = await Project.db.transaction(deleteFromWeek);
     const deleted = await Project.db.transaction(deleteFromWeek);
 
     if (!deleted) return notFound(res);

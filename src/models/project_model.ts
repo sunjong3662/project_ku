@@ -10,6 +10,9 @@ type ProjectData = {
   members: mongoose.Types.ObjectId[];
   invite_hash?: string;
   invite_expires_at?: Date;
+  members: mongoose.Types.ObjectId[];
+  invite_hash?: string;
+  invite_expires_at?: Date;
   title: string;
   description: string;
   custom_fields: Map<string, ProjectFieldValue>;

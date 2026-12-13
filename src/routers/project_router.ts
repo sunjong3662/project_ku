@@ -19,6 +19,7 @@ import {
 import { collaborationRouter } from "./collaboration_router.js";
 
 export const projectRouter = Router();
+projectRouter.use(liveRouter);
 
 projectRouter.use(["/projects", "/project"], requireLogin, checkCsrfToken);
 

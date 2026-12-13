@@ -40,6 +40,7 @@ function renderProfile(
  */
 export function showProfilePage(req: Request, res: Response) {
   return renderProfile(req, res);
+  return renderProfile(req, res);
 }
 
 /**

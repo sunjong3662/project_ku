@@ -14,6 +14,7 @@ import taskRouter from "../dist/routers/task_router.js";
 import Project from "../dist/models/project_model.js";
 import Task from "../dist/models/task_model.js";
 import User from "../dist/models/user_model.js";
+import Scrum from "../dist/models/scrum_model.js";
 
 const userA = "507f1f77bcf86cd799439011";
 const userB = "507f1f77bcf86cd799439012";
@@ -32,17 +33,22 @@ const originalMethods = Object.fromEntries(
 
 const originalFindTasks = Task.find;
 const originalDeleteTasks = Task.deleteMany;
+const originalFindScrums = Scrum.find;
 const defaultPlan = "Sketch home page";
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 let legacyReports;
 let activeSession;
+const originalDeleteScrums = Scrum.deleteMany;
 const originalTransaction = Project.db.transaction;
 let taskRows;
 const originalFindUser = User.findById;
 let server, baseUrl, store, records, calls, failingMethod;
 let taskQueries, renderedProjectList;
+let taskQueries, renderedProjectList;
 
 function plannedTasks(id, week) {
+  return [...taskRows.values()].filter(
+    (task) => String(task.project_id) === id && task.scrum_week === week,
   return [...taskRows.values()].filter(
     (task) => String(task.project_id) === id && task.scrum_week === week,
   );
@@ -182,6 +188,10 @@ async function login(userId = userA) {
     .getSetCookie()
     .find((value) => value.startsWith("projectku.test.sid="))
     ?.split(";", 1)[0];
+  return response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("projectku.test.sid="))
+    ?.split(";", 1)[0];
 }
 
 async function authenticated(userId = userA) {
@@ -191,6 +201,8 @@ async function authenticated(userId = userA) {
   assert.equal(response.status, 200);
 
   const html = await response.text();
+  const input = [...html.matchAll(/<input\b[^>]*>/gi)]
+    .map(([value]) => value)
   const input = [...html.matchAll(/<input\b[^>]*>/gi)]
     .map(([value]) => value)
     .find((value) => /\bname=["']_csrf["']/i.test(value));
@@ -240,7 +252,21 @@ describe("Project CRUD", { concurrency: false }, () => {
     User.findById = (id) => ({
       select: () => ({
         lean: async () =>
+    records = new Map();
+    calls = [];
+    taskQueries = [];
+    renderedProjectList = undefined;
+    failingMethod = undefined;
+    User.findById = (id) => ({
+      select: () => ({
+        lean: async () =>
           [userA, userB].includes(String(id))
+            ? {
+                _id: new mongoose.Types.ObjectId(id),
+                name: String(id) === userA ? "User A" : "User B",
+                discord_id: "123456789012345678",
+                avatar: null,
+              }
             ? {
                 _id: new mongoose.Types.ObjectId(id),
                 name: String(id) === userA ? "User A" : "User B",
@@ -409,6 +435,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     app.post("/__test/login", (req, res, next) => {
       req.session.userId = req.body.userId;
       req.session.save((error) => (error ? next(error) : res.sendStatus(204)));
+      req.session.save((error) => (error ? next(error) : res.sendStatus(204)));
     });
 
     app.use(projectRouter);
@@ -425,6 +452,9 @@ describe("Project CRUD", { concurrency: false }, () => {
       const listener = app.listen(0, "127.0.0.1", (error) =>
         error ? reject(error) : resolve(listener),
       );
+      const listener = app.listen(0, "127.0.0.1", (error) =>
+        error ? reject(error) : resolve(listener),
+      );
     });
 
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -434,6 +464,8 @@ describe("Project CRUD", { concurrency: false }, () => {
     for (const method of methods) Project[method] = originalMethods[method];
     Task.find = originalFindTasks;
     Task.deleteMany = originalDeleteTasks;
+    Scrum.deleteMany = originalDeleteScrums;
+    Scrum.find = originalFindScrums;
     Project.db.transaction = originalTransaction;
     User.findById = originalFindUser;
     if (server) {
@@ -824,6 +856,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     }
   });
 
+  it("shows project-wide progress and both empty weekly lists", async (t) => {
   it("shows project-wide progress and both empty weekly lists", async (t) => {
     t.mock.timers.enable({
       apis: ["Date"],
@@ -1751,6 +1784,7 @@ describe("Project CRUD", { concurrency: false }, () => {
     const firstDeadlineMs = Date.parse("2026-12-16T00:00:00+09:00");
 
     it("sets first-week task deadlines at Korean midnight", async (t) => {
+    it("sets first-week task deadlines at Korean midnight", async (t) => {
       t.mock.timers.enable({
         apis: ["Date"],
         now: createdAtMs,
@@ -1813,6 +1847,7 @@ describe("Project CRUD", { concurrency: false }, () => {
       assert.equal(taskRows.size, 0);
     });
 
+    it("uses the Korean creation date across midnight", async (t) => {
     it("uses the Korean creation date across midnight", async (t) => {
       const midnight = Date.parse("2027-01-01T00:00:00+09:00");
       t.mock.timers.enable({
@@ -2010,6 +2045,16 @@ describe("Project CRUD", { concurrency: false }, () => {
         ["Two\nlines", "Task"],
         ["Keep task", "x".repeat(101)],
         Array(21).fill("Task"),
+        undefined,
+        "  ",
+        "x".repeat(101),
+        [],
+        ["", "  "],
+        ["Keep task", 1],
+        ["Keep task", { title: "Nested" }],
+        ["Two\nlines", "Task"],
+        ["Keep task", "x".repeat(101)],
+        Array(21).fill("Task"),
         Array(21).fill("Task").join("\n"),
       ];
 
@@ -2050,6 +2095,10 @@ describe("Project CRUD", { concurrency: false }, () => {
         weekPlan2: ["  Next task  ", "  ", "Discuss, review"],
       });
 
+      assert.deepEqual(
+        plannedTasks(id, 1).map((task) => task.title),
+        titles,
+      );
       assert.deepEqual(
         plannedTasks(id, 1).map((task) => task.title),
         titles,

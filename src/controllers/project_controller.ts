@@ -12,7 +12,16 @@ import {
   parseWeekPlan,
   weekDeadline,
 } from "../module/project_weeks.js";
-
+import Scrum from "../models/scrum_model.js";
+import { isProjectOwner, projectAccessFilter, projectPeople } from "../module/project_access.js";
+import { notifyProject } from "../module/project_events.js";
+import {
+  projectFieldInputs,
+  projectFieldLimits,
+  projectFieldTypes,
+  readProjectFields,
+} from "../module/project_fields.js";
+import type { ProjectField } from "../module/project_fields.js";
 import {
   isProjectOwner,
   projectAccessFilter,
@@ -35,6 +44,11 @@ import {
   isGitHubRepository,
 } from "../module/github_module.js";
 
+function readProjectForm(
+  body: Record<string, unknown>,
+  currentRepo = "",
+  currentFields: readonly ProjectField[] = [],
+) {
 function readProjectForm(
   body: Record<string, unknown>,
   currentRepo = "",
@@ -126,6 +140,9 @@ async function renderForm(
   req: Request,
   res: Response,
   project: ProjectRecord | null,
+  req: Request,
+  res: Response,
+  project: ProjectRecord | null,
   values: ReturnType<typeof readProjectForm>["values"] & {
     totalWeeks?: string;
     weekPlans?: string[][];
@@ -151,7 +168,15 @@ async function renderForm(
     error,
     repos,
     repoNotice,
+    project,
+    values,
+    errors,
+    error,
+    repos,
+    repoNotice,
     maxProjectWeeks,
+    fieldTypes: projectFieldTypes,
+    fieldLimits: projectFieldLimits,
     fieldTypes: projectFieldTypes,
     fieldLimits: projectFieldLimits,
   });
@@ -264,6 +289,15 @@ export async function getProjects(req: Request, res: Response) {
     totalCount: projects.length,
     resultCount: filtered.length,
     notice,
+    projects: pageProjects,
+    search,
+    sort,
+    page,
+    totalPages,
+    pageUrl,
+    totalCount: projects.length,
+    resultCount: filtered.length,
+    notice,
   });
 }
 
@@ -288,6 +322,7 @@ function readWeekPlans(body: Record<string, unknown>, preparing: boolean) {
     /^\d+$/.test(totalWeeks) && count >= 1 && count <= maxProjectWeeks;
 
   const errors: Record<string, string> = {};
+  const fields = Object.keys(body).filter((key) => key.startsWith("weekPlan"));
   const fields = Object.keys(body).filter((key) => key.startsWith("weekPlan"));
 
   let visibleWeeks = validCount ? count : 1;
@@ -352,10 +387,36 @@ export async function createProject(req: Request, res: Response) {
       },
       formErrors,
     );
+    return renderForm(
+      req,
+      res,
+      null,
+      {
+        ...values,
+        totalWeeks: schedule.totalWeeks,
+        weekPlans: schedule.weekPlans,
+      },
+      formErrors,
+    );
   }
 
   const createdAt = new Date();
   const plans = schedule.weekPlans;
+  const projectId = await Project.db.transaction(async (session) => {
+    const [project] = await Project.create(
+      [
+        {
+          ...fields,
+          owner_id: req.session.userId!,
+          created_at: createdAt,
+          total_weeks: plans.length,
+        },
+      ],
+      {
+        session,
+        ordered: true,
+      },
+    );
   const projectId = await Project.db.transaction(async (session) => {
     const [project] = await Project.create(
       [
@@ -382,6 +443,7 @@ export async function createProject(req: Request, res: Response) {
 
 export async function getProject(req: Request, res: Response) {
   const project = await findAccessibleProject(req);
+  const project = await findAccessibleProject(req);
   if (!project) return projectNotFound(res);
 
   const tasks = await Task.find({ project_id: project._id })
@@ -406,11 +468,16 @@ export async function getProject(req: Request, res: Response) {
     const start = weekDeadline(createdAt, weekNumber - 1);
     const end = weekDeadline(createdAt, weekNumber);
     return assignedTasks.filter((task) => {
+    return assignedTasks.filter((task) => {
       if (task.scrum_week != null) return task.scrum_week === weekNumber;
       return task.deadline >= start && task.deadline < end;
     });
   }
 
+  let notice = "";
+  if (req.query.created === "1") notice = "프로젝트를 만들었습니다.";
+  else if (req.query.updated === "1") notice = "프로젝트를 수정했습니다.";
+  else if (req.query.joined === "1") notice = "프로젝트에 참여했습니다.";
   let notice = "";
   if (req.query.created === "1") notice = "프로젝트를 만들었습니다.";
   else if (req.query.updated === "1") notice = "프로젝트를 수정했습니다.";
@@ -466,6 +533,7 @@ export async function updateProject(req: Request, res: Response) {
   );
 
   if (!updated) return projectNotFound(res);
+  notifyProject(project._id);
   return res.redirect(303, `/project/${project._id}?updated=1`);
 }
 
@@ -473,6 +541,7 @@ export async function deleteProject(req: Request, res: Response) {
   const filter = ownerFilter(req);
   if (!filter) return projectNotFound(res);
 
+  const removed = await Project.db.transaction(async (session) => {
   const removed = await Project.db.transaction(async (session) => {
     const project = await Project.findOneAndDelete(filter, { session });
     if (!project) return false;
@@ -484,6 +553,7 @@ export async function deleteProject(req: Request, res: Response) {
   });
 
   if (!removed) return projectNotFound(res);
+  notifyProject(req.params.id);
   return res.redirect(303, "/projects?deleted=1");
 }
 
@@ -508,6 +578,7 @@ export async function redirectToProjectRepository(req: Request, res: Response) {
 }
 
 export async function getProjectCommits(req: Request, res: Response) {
+  const project = await findAccessibleProject(req);
   const project = await findAccessibleProject(req);
   if (!project) return res.sendStatus(404);
   const branch = req.query.branch;

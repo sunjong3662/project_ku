@@ -39,6 +39,8 @@ router.use("/task/:id", requireLogin, requireTaskMember);
 
 router
   .route("/task/:id")
+router
+  .route("/task/:id")
   .get(getTask)
   .put(parseTaskUploads, checkCsrfToken, editTask)
   .delete(checkCsrfToken, deleteTask);

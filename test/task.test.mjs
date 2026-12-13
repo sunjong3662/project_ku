@@ -59,6 +59,13 @@ function seed(fields = {}) {
     deadline: new Date("2026-12-09T09:30:00+09:00"),
     commits: [],
     __v: 0,
+    _id: taskId,
+    project_id: projectId,
+    title: "Original task",
+    is_done: false,
+    deadline: new Date("2026-12-09T09:30:00+09:00"),
+    commits: [],
+    __v: 0,
     ...fields,
   };
 
@@ -74,6 +81,10 @@ async function request(path, { cookie, form, ...options } = {}) {
 
   const body = form ? new URLSearchParams(form) : options.body;
   return realFetch(baseUrl + path, {
+    ...options,
+    headers,
+    body,
+    redirect: "manual",
     ...options,
     headers,
     body,
@@ -165,6 +176,7 @@ describe("Task HTTP routes", () => {
     // MongoDB serializes transactions writing to the same project document.
     let queued = Promise.resolve();
     mock(Project.db, "transaction", (callback) => {
+    mock(Project.db, "transaction", (callback) => {
       const result = queued.then(() => {
         dbSession.lockedProjectId = null;
         dbSession.checkedTaskId = null;
@@ -230,6 +242,9 @@ describe("Task HTTP routes", () => {
               ["scrum_week", 1],
               ["deadline", 1],
               ["_id", 1],
+              ["scrum_week", 1],
+              ["deadline", 1],
+              ["_id", 1],
             ]);
 
             const rows = [...tasks.values()]
@@ -271,12 +286,19 @@ describe("Task HTTP routes", () => {
             task.project_id === filter.project_id &&
             task.scrum_week === filter.scrum_week &&
             task._id !== filter._id.$ne,
+        const sibling = [...tasks.values()].find(
+          (task) =>
+            task.project_id === filter.project_id &&
+            task.scrum_week === filter.scrum_week &&
+            task._id !== filter._id.$ne,
         );
 
         return sibling ? { _id: sibling._id } : null;
       },
     }));
 
+    mock(Task, "findOne", (filter) => ({
+      select: async (fields) => {
     mock(Task, "findOne", (filter) => ({
       select: async (fields) => {
         assert.ok(["+photo.data", "+attachment.data"].includes(fields));
@@ -342,6 +364,13 @@ describe("Task HTTP routes", () => {
       }
 
       assert.ok(path.endsWith("/commits"), path);
+      return Response.json([
+        {
+          sha,
+          commit: { message: "Fix <layout>\nbody" },
+          author: null,
+        },
+      ]);
       return Response.json([
         {
           sha,
@@ -441,7 +470,17 @@ describe("Task HTTP routes", () => {
       _id: "507f1f77bcf86cd799439015",
       scrum_week: 1,
     });
+    const unassigned = seed();
+    const firstWeek = seed({
+      _id: "507f1f77bcf86cd799439015",
+      scrum_week: 1,
+    });
 
+    const late = seed({
+      _id: "507f1f77bcf86cd799439016",
+      scrum_week: 3,
+      deadline: new Date("2026-12-15"),
+    });
     const late = seed({
       _id: "507f1f77bcf86cd799439016",
       scrum_week: 3,
@@ -453,7 +492,16 @@ describe("Task HTTP routes", () => {
       scrum_week: 3,
       is_done: true,
     });
+    const early = seed({
+      _id: "507f1f77bcf86cd799439017",
+      scrum_week: 3,
+      is_done: true,
+    });
 
+    const legacy = seed({
+      _id: "507f1f77bcf86cd799439018",
+      scrum_week: null,
+    });
     const legacy = seed({
       _id: "507f1f77bcf86cd799439018",
       scrum_week: null,
@@ -463,7 +511,16 @@ describe("Task HTTP routes", () => {
       _id: "507f1f77bcf86cd799439020",
       scrum_week: 10,
     });
+    const tenthWeek = seed({
+      _id: "507f1f77bcf86cd799439020",
+      scrum_week: 10,
+    });
 
+    seed({
+      _id: "507f1f77bcf86cd799439019",
+      project_id: "507f1f77bcf86cd799439099",
+      scrum_week: 4,
+    });
     seed({
       _id: "507f1f77bcf86cd799439019",
       project_id: "507f1f77bcf86cd799439099",
@@ -1056,9 +1113,9 @@ describe("Task HTTP routes", () => {
         assert.match(await denied.text(), /메모/);
       }
 
-      assert.equal(writes, 0);
-      assert.equal(task.is_done, false);
-      assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
+    assert.equal(writes, 0);
+    assert.equal(task.is_done, false);
+    assert.doesNotMatch(await taskDetail(cookie), /마감 후 완료/);
 
       const noEvidence = await completeTask(cookie, { memo: "보완 완료" });
 
@@ -1072,10 +1129,10 @@ describe("Task HTTP routes", () => {
         branch: "main",
       });
 
-      assert.equal(finish.status, 303);
-      assert.equal(task.complete_date.getTime(), deadline + 1);
-      assert.equal(task.completion_deadline.getTime(), deadline);
-      assert.match(await taskDetail(cookie), /마감 후 완료/);
+    assert.equal(finish.status, 303);
+    assert.equal(task.complete_date.getTime(), deadline + 1);
+    assert.equal(task.completion_deadline.getTime(), deadline);
+    assert.match(await taskDetail(cookie), /마감 후 완료/);
 
       const extend = await updateTask(cookie, { scrum_week: "2" });
       const extendedMs = Date.parse("2026-12-17T00:00:00+09:00");
@@ -1335,6 +1392,10 @@ describe("Task HTTP routes", () => {
       ["DELETE", url],
       ["POST", deleteAction],
     ]) {
+    for (const [method, path] of [
+      ["DELETE", url],
+      ["POST", deleteAction],
+    ]) {
       const denied = await request(path, {
         cookie,
         method,
@@ -1402,6 +1463,15 @@ describe("Task HTTP routes", () => {
       scrum_week: 1,
     });
 
+    const responses = await Promise.all(
+      [first, second].map((task) =>
+        request(`/task/${task._id}`, {
+          cookie,
+          method: "DELETE",
+          form: { _csrf: csrf },
+        }),
+      ),
+    );
     const responses = await Promise.all(
       [first, second].map((task) =>
         request(`/task/${task._id}`, {
@@ -1480,11 +1550,11 @@ describe("Task HTTP routes", () => {
       seed();
       const history = Array.from("abcdef123456", (digit) => digit.repeat(40));
 
-      const usedSha = history[0];
-      seed({
-        _id: "507f1f77bcf86cd799439015",
-        commits: [usedSha + ": Used"],
-      });
+    const usedSha = history[0];
+    seed({
+      _id: "507f1f77bcf86cd799439015",
+      commits: [usedSha + ": Used"],
+    });
 
       let rows = [];
       const baseFetch = globalThis.fetch;
@@ -1716,10 +1786,9 @@ describe("Task HTTP routes", () => {
         body: form,
       });
 
-      assert.equal(result.status, 303);
-      assert.deepEqual(task.commits, saved);
-    },
-  );
+    assert.equal(result.status, 303);
+    assert.deepEqual(task.commits, saved);
+  });
 
   it("disables a commit used on another task in the same project", async () => {
     const cookie = await login(alice);

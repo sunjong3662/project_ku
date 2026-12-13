@@ -70,8 +70,6 @@ export default Task;
 
 type CompletionFields = Pick<
   InstanceType<typeof Task>,
-type CompletionFields = Pick<
-  InstanceType<typeof Task>,
   "is_done" | "complete_date" | "deadline" | "completion_deadline"
 >;
 

@@ -94,13 +94,6 @@ export function readUploadedAttachment(file: Express.Multer.File) {
     filename === ".." ||
     /\p{Cc}/u.test(filename)
   ) {
-  if (
-    !file.buffer.length ||
-    !filename ||
-    filename === "." ||
-    filename === ".." ||
-    /\p{Cc}/u.test(filename)
-  ) {
     throw Object.assign(new Error("Invalid attachment"), { status: 400 });
   }
 

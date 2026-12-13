@@ -10,6 +10,4 @@ export function getDiscordAvatarUrl(discordId: unknown, avatar: unknown) {
 
   const extension = avatar.startsWith("a_") ? "gif" : "png";
   return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.${extension}?size=64`;
-  const extension = avatar.startsWith("a_") ? "gif" : "png";
-  return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.${extension}?size=64`;
 }

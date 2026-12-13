@@ -10,17 +10,9 @@ it("uses the Discord CDN PNG endpoint for static avatars", () => {
     getDiscordAvatarUrl(userId, hash),
     `https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=64`,
   );
-  assert.equal(
-    getDiscordAvatarUrl(userId, hash),
-    `https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=64`,
-  );
 });
 
 it("keeps animated Discord avatars as GIF", () => {
-  assert.equal(
-    getDiscordAvatarUrl(userId, "a_" + hash),
-    `https://cdn.discordapp.com/avatars/${userId}/a_${hash}.gif?size=64`,
-  );
   assert.equal(
     getDiscordAvatarUrl(userId, "a_" + hash),
     `https://cdn.discordapp.com/avatars/${userId}/a_${hash}.gif?size=64`,

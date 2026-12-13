@@ -66,11 +66,6 @@ if (branch) {
         next.dataset.branch !== url.searchParams.get("branch") ||
         next.dataset.range !== url.searchParams.get("commitRange")
       ) {
-      if (
-        !next ||
-        next.dataset.branch !== url.searchParams.get("branch") ||
-        next.dataset.range !== url.searchParams.get("commitRange")
-      ) {
         throw new Error();
       }
 

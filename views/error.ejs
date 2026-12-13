@@ -1,0 +1,21 @@
+<%- include('partials/header', { activePage: '' }) %>
+<div class="mb-6">
+  <h1 class="h3 text-break mb-0"><%= title %></h1>
+</div>
+<div class="row">
+  <div class="xl:col-8 lg:col-10">
+    <div class="card">
+      <div class="card-body gap-5 md:gap-7 p-5 md:p-7">
+        <div class="d-grid gap-3">
+          <p class="fg-secondary fs-sm mb-0">오류 <%= statusCode %></p>
+          <p class="text-break mb-0"><%= message %></p>
+        </div>
+        <a class="btn-solid theme-primary"
+          href="<%= currentUser ? '/projects' : '/login' %>"><%=
+          currentUser ? '프로젝트 목록으로' : '로그인 화면으로'
+        %></a>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

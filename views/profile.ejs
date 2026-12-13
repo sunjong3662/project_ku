@@ -1,0 +1,145 @@
+<%
+  const displayNameHelp = errors.display_name
+    ? 'displayNameHelp displayNameError' : 'displayNameHelp';
+
+  const emailHelp = errors.email ? 'emailHelp emailError' : 'emailHelp';
+%>
+<%- include('partials/header', { activePage: 'profile' }) %>
+<h1 class="h3 mb-6">내 프로필</h1>
+<% if (notice) { %>
+  <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+<% } %>
+<% if (Object.keys(errors).length) { %>
+<div class="alert theme-danger mb-7" role="alert">
+  입력한 내용을 확인해주세요. 변경 사항은 저장되지 않았습니다.
+</div>
+<% } %>
+<div class="row g-6">
+  <div class="col-12 lg:col-8 d-grid gap-6">
+    <form action="/profile" method="post" class="card">
+      <div class="card-header flex-row flex-wrap align-items-center gap-3">
+        <h2 class="h5 mb-0">프로필 꾸미기</h2>
+        <a class="fs-sm" href="<%= publicPath %>" target="_blank"
+          rel="noopener" aria-label="내 프로필 (새 탭)">내 프로필</a>
+      </div>
+      <div class="card-body d-grid gap-5">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="form-field">
+          <label for="displayName">표시 이름</label>
+          <input class="form-control" id="displayName" name="display_name"
+            maxlength="32" placeholder="<%= currentUser.discordName %>"
+            value="<%= values.display_name %>"
+            aria-describedby="<%= displayNameHelp %>"
+            <%= errors.display_name ? 'aria-invalid=true' : '' %>>
+          <p class="form-text mb-0" id="displayNameHelp">
+            비워두면 Discord 이름을 사용합니다. 사진은 Discord 프로필 사진을 가져와요.
+          </p>
+          <% if (errors.display_name) { %>
+            <p class="form-text fg-danger mb-0" id="displayNameError">
+              <%= errors.display_name %>
+            </p>
+          <% } %>
+        </div>
+        <div class="form-field">
+          <div
+            class="d-flex justify-content-between align-items-baseline gap-3">
+            <label class="form-label mb-0" for="profileBio">한 줄 소개</label>
+            <span class="form-text" data-bio-count>
+              <%= values.bio.length %> / 160
+            </span>
+          </div>
+          <textarea class="form-control" id="profileBio" name="bio" rows="3"
+            maxlength="160" placeholder="어떤 작업을 하고 있는지 짧게 소개해주세요"
+            <% if (errors.bio) { %>
+              aria-invalid="true" aria-describedby="profileBioError"
+            <% } %>><%= values.bio %></textarea>
+          <% if (errors.bio) { %>
+            <p class="form-text fg-danger mb-0" id="profileBioError">
+              <%= errors.bio %>
+            </p>
+          <% } %>
+        </div>
+        <div class="form-field">
+          <label for="email">이메일 (선택)</label>
+          <input class="form-control" type="email" id="email"
+            name="email" maxlength="254" value="<%= values.email %>"
+            aria-describedby="<%= emailHelp %>"
+            <%= errors.email ? 'aria-invalid=true' : '' %>>
+          <p class="form-text mb-0" id="emailHelp">
+            입력한 주소는 프로필에 표시됩니다. 비워 두면 숨겨집니다.
+          </p>
+          <% if (errors.email) { %>
+            <p class="form-text fg-danger mb-0" id="emailError">
+              <%= errors.email %>
+            </p>
+          <% } %>
+        </div>
+        <div class="d-flex justify-content-end">
+          <button class="btn-solid theme-primary" type="submit">
+            변경 사항 저장
+          </button>
+        </div>
+      </div>
+    </form>
+    <section class="card" aria-labelledby="connectionsTitle">
+      <div class="card-header">
+        <h2 class="h5 mb-0" id="connectionsTitle">연결된 계정</h2>
+      </div>
+      <div class="card-body d-grid gap-5">
+        <div
+          class="d-flex flex-wrap align-items-center
+            justify-content-between gap-4">
+          <div>
+            <h3 class="h6 mb-1">Discord</h3>
+            <p class="mb-0 text-break"><%= currentUser.discordName %></p>
+          </div>
+          <span class="badge">로그인 계정</span>
+        </div>
+        <% if (githubNotice) { %>
+          <div class="alert theme-success mb-5" role="status">
+            <%= githubNotice %>
+          </div>
+        <% } %>
+        <div
+          class="d-flex flex-wrap align-items-center
+            justify-content-between gap-4">
+          <div>
+            <h3 class="h6 mb-1">
+              GitHub
+              <span class="form-text"><%= github ? '연동됨' : '연동 안 됨' %></span>
+            </h3>
+            <p class="mb-0 fg-secondary">저장소와 커밋을 프로젝트 작업에 연결합니다.</p>
+          </div>
+          <form method="post"
+            action="<%= github ? '/auth/github/logout' : '/auth/github' %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit"
+              class="btn-outline
+                theme-<%= github ? 'danger' : 'primary' %> btn-sm">
+              <%= github ? 'GitHub 연동 해제' : 'GitHub 연동' %>
+            </button>
+          </form>
+        </div>
+        <% if (github && hasRepoScope !== true) { %>
+        <div class="border-top pt-4">
+          <p class="form-text">
+            <% if (hasRepoScope === false) { %>
+              공개 저장소는 계속 이용할 수 있습니다. 비공개 저장소에 필요한 repo 권한을 확인하지 못했습니다.
+            <% } else { %>
+              기존 연동의 저장소 권한 정보가 없습니다.
+            <% } %>
+          </p>
+          <form method="post" action="/auth/github">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn-outline theme-secondary btn-sm">
+              비공개 저장소 권한 다시 요청
+            </button>
+          </form>
+        </div>
+        <% } %>
+      </div>
+    </section>
+  </div>
+</div>
+<script type="module" src="/js/profile_editor.js"></script>
+<%- include('partials/footer') %>

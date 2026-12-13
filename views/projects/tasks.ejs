@@ -1,0 +1,54 @@
+<%- include('../partials/header', {
+  activePage: 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    {
+      label: '프로젝트 상세',
+      href: `/project/${project_id}`,
+    },
+    { label: '전체 작업' },
+  ],
+}) %>
+<div
+  class="d-flex flex-wrap align-items-center justify-content-between
+    gap-4 mb-6">
+  <h1 class="h3 mb-0 text-break">전체 작업</h1>
+  <a class="btn-solid theme-primary" href="/project/<%= project_id %>/task">
+    작업 생성
+  </a>
+</div>
+<%- include('../partials/project_nav', { tab: 'tasks' }) %>
+<% if (notice) { %>
+<div class="alert theme-success" role="status"><%= notice %></div>
+<div class="alert theme-success" role="status"><%= notice %></div>
+<% } %>
+<% if (taskGroups.size) { %>
+<div class="d-grid gap-5 md:gap-7">
+  <% for (const [week, tasks] of taskGroups) { %>
+  <section class="card overflow-hidden">
+    <div class="card-header flex-row flex-wrap align-items-center
+      justify-content-between gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <h2 class="h5 mb-0">
+          <%= week == null ? '주차 미지정' : week + '주차' %>
+        </h2>
+        <span class="fg-secondary fs-sm"><%= tasks.length %>개</span>
+      </div>
+      <% if (week != null) { %>
+      <a class="fs-sm" href="/project/<%= project_id %>/task?week=<%= week %>"
+        aria-label="<%= week %>주차 작업 생성">작업 생성</a>
+      <% } %>
+    </div>
+    <%- include('../partials/task_list', { tasks }) %>
+  </section>
+  <% } %>
+</div>
+<% } else { %>
+<div class="card overflow-hidden">
+  <%- include('../partials/task_list', { tasks: [] }) %>
+</div>
+<% } %>
+<%- include('../partials/footer') %>

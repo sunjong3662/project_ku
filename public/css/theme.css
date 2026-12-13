@@ -1,0 +1,19 @@
+:root {
+  --bs-font-sans-serif: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --bs-primary-base: #075a46;
+  --bs-primary-bg: #075a46;
+  --bs-primary-fg: #075a46;
+  --bs-primary-bg-subtle: #eaf3ee;
+  --bs-primary-border: #a8c6b6;
+  --bs-primary-contrast: #fff;
+  --bs-primary-focus-ring: #85af9a;
+  --ku-surface: #fff;
+  --ku-canvas: #fafbf9;
+  --ku-sidebar: #f3f5f1;
+  --ku-line: #e1e6de;
+  --ku-ink: #24332b;
+  --ku-muted: #66716a;
+  --bs-fg-body: var(--ku-ink);
+  --bs-link-color: var(--bs-primary-base);
+  --bs-link-hover-color: #043d30;
+}

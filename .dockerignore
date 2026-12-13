@@ -1,16 +1,48 @@
-# 버전 관리와 로컬 인계 자료
 .git
+.github/
 .handoff/
+/project-ku_logo.png
+/project-ku_투명_logo.png
+/프로젝트 결과보고서 양식.pptx
+~$*
 
-# 개인 환경설정과 실행 로그
 .env
 .env.*
+/project-ku 시크릿키.txt
 *.log
 
-# 의존성과 빌드 결과
 node_modules/
 dist/
+*.tsbuildinfo
 
-# 운영체제 생성 파일
+.vscode/
+.idea/
+.codex/
+.agents/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+AGENTS.override.md
+AGENT.md
+agents.md
+agent.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+test/
+tests/
+coverage/
+.nyc_output/
+.cache/
+.npm/
+.eslintcache
+.prettiercache
+docs/
+README*
+
 .DS_Store
 Thumbs.db
+
+public/uploads/

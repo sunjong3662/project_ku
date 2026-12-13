@@ -1,0 +1,62 @@
+import { Router } from "express";
+import {
+  requireLogin,
+  checkCsrfToken,
+} from "../middlewares/auth_middleware.js";
+
+import {
+  requireProjectMember,
+  requireProjectOwner,
+} from "../middlewares/project_middleware.js";
+
+import {
+  showMembers,
+  createInvite,
+  revokeInvite,
+  rememberInvite,
+  showInvite,
+  acceptInvite,
+  removeMember,
+  leaveProject,
+} from "../controllers/team_controller.js";
+
+export const collaborationRouter = Router();
+
+collaborationRouter.get(
+  "/project/:id/members",
+  requireProjectMember,
+  showMembers,
+);
+
+collaborationRouter
+  .route("/project/:id/invite")
+  .post(requireProjectMember, requireProjectOwner, createInvite)
+  .delete(requireProjectMember, requireProjectOwner, revokeInvite);
+
+collaborationRouter.delete(
+  "/project/:id/members/:uid",
+  requireProjectMember,
+  requireProjectOwner,
+  removeMember,
+);
+
+collaborationRouter.post(
+  "/project/:id/leave",
+  requireProjectMember,
+  leaveProject,
+);
+
+collaborationRouter.get(
+  "/invite/:token",
+  rememberInvite,
+  requireLogin,
+  showInvite,
+);
+
+collaborationRouter.post(
+  "/invite/:token",
+  rememberInvite,
+  requireLogin,
+  checkCsrfToken,
+  acceptInvite,
+);

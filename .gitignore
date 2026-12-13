@@ -1,18 +1,45 @@
-# 의존성과 빌드 결과
 node_modules/
 dist/
+*.tsbuildinfo
 
-# 개인 환경설정
+coverage/
+.nyc_output/
+.cache/
+.npm/
+.eslintcache
+.prettiercache
+
 .env
 .env.*
 !.env.example
+/project-ku 시크릿키.txt
 
-# 실행 로그
 *.log
 
-# 로컬 인계 자료
 /.handoff/
 
-# 운영체제 생성 파일
+/project-ku_logo.png
+/project-ku_투명_logo.png
+/프로젝트 결과보고서 양식.pptx
+~$*
+
+.codex/
+.agents/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+AGENTS.override.md
+AGENT.md
+agents.md
+agent.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+skills-lock.json
+
 .DS_Store
 Thumbs.db
+
+public/uploads/

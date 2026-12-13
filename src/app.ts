@@ -44,6 +44,7 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+
 app.post("/project", parseProjectCreationForm);
 app.use(express.urlencoded({ extended: false, limit: "64kb" }));
 app.use(express.json({ limit: "64kb" }));
@@ -59,7 +60,6 @@ app.use(methodOverride("_method"));
   await User.init();
   await Project.init();
   await Task.init();
-  await Scrum.init();
 
   app.use(
     session({

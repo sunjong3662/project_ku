@@ -7,10 +7,6 @@ import {
   readUploadedAttachment,
   readUploadedPhoto,
   sendTaskPhoto,
-  parseTaskUploads,
-  readUploadedAttachment,
-  readUploadedPhoto,
-  sendTaskPhoto,
 } from "../dist/middlewares/upload_middleware.js";
 
 function response() {
@@ -42,8 +38,6 @@ async function upload(data) {
   };
 
   await new Promise((resolve, reject) =>
-    parseTaskUploads(req, {}, (err) => (err ? reject(err) : resolve())),
-  );
     parseTaskUploads(req, {}, (err) => (err ? reject(err) : resolve())),
   );
 
@@ -142,14 +136,6 @@ describe("Task uploads", () => {
 
     assert.equal(photo.contentType, "image/png");
     assert.equal(photo.data, icon);
-    assert.throws(
-      () =>
-        readUploadedPhoto({
-          buffer: Buffer.from("grocery list"),
-          mimetype: "image/png",
-        }),
-      { status: 400 },
-    );
     assert.throws(
       () =>
         readUploadedPhoto({

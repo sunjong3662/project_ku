@@ -1,73 +1,167 @@
-<%- include('../partials/header', { activePage: 'projects' }) %>
-<nav aria-label="현재 위치">
-  <ol class="breadcrumb ku-breadcrumb">
-    <li class="breadcrumb-item">
-      <a class="breadcrumb-link px-3 sm:px-4 py-4 sm:py-1"
-        href="/projects">내 프로젝트들</a>
-    </li>
-    <li class="breadcrumb-divider" aria-hidden="true"></li>
-    <li class="breadcrumb-item" aria-current="page">
-      <span class="breadcrumb-link active px-3 sm:px-4">프로젝트 상세</span>
-    </li>
-  </ol>
-</nav>
-<div class="ku-page-heading ku-project-heading">
+<%
+  const description = project.description || '아직 설명이 없습니다.';
+  const dateOptions = { timeZone: 'Asia/Seoul' };
+  const startDate = new Date(project.created_at ?? project._id.getTimestamp());
+%>
+<%- include('../partials/header', {
+  activePage: 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    { label: '프로젝트 상세' },
+  ],
+}) %>
+<div class="d-flex flex-wrap align-items-center justify-content-between
+  gap-4 mb-6">
   <div>
-    <h1 class="ku-break"><%= project.title %></h1>
-    <p class="fg-secondary ku-project-description"><%= project.description || '아직 설명이 없습니다.' %></p>
+    <h1 class="h3 mb-1 text-break"><%= project.title %></h1>
+    <p class="fg-secondary text-break mb-0">
+      <%- include('../partials/multiline_text', { text: description }) %>
+    </p>
   </div>
-  <div class="d-flex gap-3 flex-wrap ku-page-actions">
-    <a class="btn-solid theme-primary" href="/project/<%= project._id %>/task">
-      <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>
-      작업 추가
-    </a>
-    <% if (isOwner) { %><a class="btn-outline theme-secondary" href="/project/<%= project._id %>/edit">프로젝트 수정</a><% } %>
+  <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
+    <% if (isOwner) { %>
+      <a class="btn-solid theme-primary"
+        href="/project/<%= project._id %>/edit">프로젝트 수정</a>
+    <% } %>
+    <a class="btn-outline theme-secondary" href="/projects">목록으로</a>
   </div>
 </div>
-<%- include('../partials/project_nav', { project, tab: 'overview' }) %>
+<%- include('../partials/project_nav', { tab: 'overview' }) %>
 <% if (notice) { %>
 <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+<div class="alert theme-success mb-7" role="status"><%= notice %></div>
 <% } %>
-<div data-live-region="projectFields"><%- include('../partials/project_fields', { project }) %></div>
-<div class="ku-detail-layout">
-  <div data-live-region="weeklyTasks"><%- include('../partials/project_week_tasks', { project, weekTasks, nextWeekTasks }) %></div>
-  <aside class="ku-project-aside" aria-label="프로젝트 정보">
-    <section class="ku-panel ku-overview">
-      <h2>프로젝트 전체 진행 상황</h2>
-      <div data-live-region="progress"><%- include('../partials/project_progress', { tasks, totalCount, completedCount }) %></div>
+<div class="row g-5 align-items-start">
+  <div class="xl:col-8 min-w-0">
+    <section class="card" aria-labelledby="weeklyTasksTitle">
+      <div class="card-header flex-row flex-wrap align-items-center
+        justify-content-between gap-3">
+        <h2 class="h5 mb-0" id="weeklyTasksTitle">이번 주 스크럼</h2>
+        <a class="fs-sm" href="/project/<%= project._id %>/tasks">전체 작업 보기</a>
+      </div>
+      <%
+        const weekGroups = [
+          {
+            id: 'thisWeekTasksTitle',
+            title: '이번 주 작업',
+            tasks: weekTasks,
+            titlesOnly: false,
+          },
+          {
+            id: 'nextWeekTasksTitle',
+            title: '다음 주 작업',
+            tasks: nextWeekTasks,
+            titlesOnly: true,
+          },
+        ];
+      %>
+      <% for (const group of weekGroups) { %>
+        <section class="card-body px-0 pt-4 pb-2 gap-0"
+          aria-labelledby="<%= group.id %>">
+          <div class="d-flex align-items-center gap-3 px-5 pb-3 border-bottom">
+            <h3 id="<%= group.id %>"
+              class="h6 mb-0<%= group.titlesOnly ? ' fg-secondary' : '' %>">
+              <%= group.title %>
+            </h3>
+            <span class="badge badge-subtle theme-secondary">
+              <%= group.tasks.length %>개
+            </span>
+          </div>
+          <%- include('../partials/task_list', {
+            tasks: group.tasks,
+            titlesOnly: group.titlesOnly,
+            emptyMessage: group.title + '이 없습니다.',
+          }) %>
+        </section>
+      <% } %>
     </section>
-    <section class="ku-panel ku-overview">
-      <h2>저장소</h2>
+  </div>
+  <aside class="xl:col-4 min-w-0 d-flex flex-column gap-5" aria-label="프로젝트 정보">
+    <section class="card card-body">
+      <h2 class="h5">프로젝트 전체 진행 상황</h2>
+      <% if (totalCount) { %>
+      <% const progress = Math.round(completedCount / totalCount * 100); %>
+      <div class="d-flex justify-content-between align-items-center gap-3 mb-2">
+        <span>
+          <strong><%= completedCount %></strong>
+          / <%= totalCount %>개 완료
+        </span>
+        <strong><%= progress %>%</strong>
+      </div>
+      <div class="progress" role="progressbar" aria-label="작업 완료율"
+        aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar" style="width: <%= progress %>%"></div>
+      </div>
+      <% } else { %>
+      <p class="fg-secondary mb-0">작업을 추가하면 진행 상황을 확인할 수 있어요.</p>
+      <% } %>
+    </section>
+    <section class="card card-body">
+      <h2 class="h5">저장소</h2>
       <% if (project.git_repo) { %>
-      <a class="ku-repository-link" href="https://github.com/<%= project.git_repo %>"
+      <a class="text-break" href="/project/<%= project._id %>/github"
         target="_blank" rel="noopener noreferrer">
-        <span class="fg-primary text-decoration-underline"><%= project.git_repo %></span>
+        <span class="fg-primary text-decoration-underline">
+          <%= project.git_repo %>
+        </span>
         <span aria-hidden="true">↗</span>
       </a>
       <% } else { %>
       <p class="fg-secondary mb-0">등록한 저장소가 없습니다.</p>
-      <% if (isOwner) { %><a class="ku-text-link d-inline-block mt-3 py-4 md:py-0 rounded-2"
+      <% if (isOwner) { %><a class="d-inline-block mt-3 py-4 md:py-0 rounded-2"
         href="/project/<%= project._id %>/edit">저장소 연결하기</a><% } %>
       <% } %>
     </section>
-    <dl class="ku-project-dates">
+    <dl class="list-group fs-sm" aria-label="프로젝트 세부 정보">
       <% if (project.total_weeks) { %>
-      <div><dt>총 기간</dt><dd><%= project.total_weeks %>주</dd></div>
+      <div class="list-group-item d-flex justify-content-between gap-3">
+        <dt>총 기간</dt>
+        <dd class="mb-0"><%= project.total_weeks %>주</dd>
+      </div>
       <% } %>
-      <div><dt>작성일</dt><dd><%= new Date(project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
-      <div><dt>최종 수정</dt><dd><%= new Date(project.updated_at || project.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) %></dd></div>
+      <div class="list-group-item d-flex justify-content-between gap-3">
+        <dt>시작일</dt>
+        <dd class="mb-0">
+          <time datetime="<%= startDate.toISOString() %>">
+            <%= startDate.toLocaleDateString('ko-KR', dateOptions) %>
+          </time>
+        </dd>
+      </div>
+      <% for (const field of project.custom_fields ?? []) { %>
+        <%
+          const empty = field.value == null || field.value === '';
+          let value = field.value;
+          if (empty) {
+            value = '미입력';
+          } else if (field.type === 'boolean') {
+            const visibility = field.label.trim() === '공개 여부';
+            const [yes, no] = visibility ? ['공개', '비공개'] : ['참', '거짓'];
+            value = field.value ? yes : no;
+          } else if (field.type === 'date') {
+            value = new Date(field.value).toISOString().slice(0, 10);
+          }
+        %>
+        <div class="list-group-item d-flex justify-content-between gap-3
+          text-break">
+          <dt><%= field.label %></dt>
+          <dd class="mb-0 min-w-0 text-end<%= empty ? ' fg-secondary' : '' %>">
+            <%- include('../partials/multiline_text', { text: value }) %>
+          </dd>
+        </div>
+      <% } %>
     </dl>
-    <% if (isOwner) { %><details class="ku-danger-zone">
-      <summary class="py-4 md:py-0 rounded-2">프로젝트 삭제</summary>
-      <p>프로젝트와 그 안의 작업, 스크린샷, 첨부 파일이 함께 삭제됩니다. 삭제하기 전에 내용을 확인해주세요.</p>
-      <form action="/project/<%= project._id %>" method="post">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <input type="hidden" name="_method" value="DELETE" />
-        <button class="btn-outline theme-danger btn-sm py-4 md:py-1"
-          type="submit">삭제 확인</button>
-      </form>
-    </details><% } %>
+    <% if (isOwner) { %>
+      <%- include('../partials/delete_dialog', {
+        dialogId: 'projectDeleteDialog',
+        label: '프로젝트 삭제',
+        itemTitle: project.title,
+        warning: '이 프로젝트의 작업, 스크린샷, 첨부 파일도 함께 삭제되며 복구할 수 없습니다.',
+        path: `/project/${project._id}`,
+      }) %>
+    <% } %>
   </aside>
 </div>
-<a class="ku-back-link py-4 md:py-0 rounded-2" href="/projects">← 목록으로</a>
 <%- include('../partials/footer') %>

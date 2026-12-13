@@ -1,80 +1,216 @@
-<%- include('../partials/header', { activePage: 'projects' }) %>
-<div class="ku-team-page">
-  <div class="ku-page-heading">
-    <div><h1>구성원</h1><p class="fg-secondary mb-0 ku-break"><%= project.title %></p></div>
+<%- include('../partials/header', {
+  activePage: 'projects',
+  breadcrumbs: [
+    {
+      label: '내 프로젝트들',
+      href: '/projects',
+    },
+    {
+      label: '프로젝트 상세',
+      href: `/project/${project._id}`,
+    },
+    { label: '구성원' },
+  ],
+}) %>
+<div>
+  <div
+    class="d-flex flex-wrap align-items-center
+      justify-content-between gap-4 mb-6">
+    <h1 class="h3 mb-0">구성원</h1>
     <% if (isOwner) { %>
-    <button class="btn-solid theme-primary ku-team-button" type="button"
-      data-bs-toggle="dialog" data-bs-target="#teamInviteDialog" aria-haspopup="dialog"
-      data-open-invite data-open-on-load="<%= invitePath && notice ? 'true' : 'false' %>">
-      <svg class="ku-icon" aria-hidden="true"><use href="#ku-plus-circle" /></svg>팀원 초대
+    <button class="btn-solid theme-primary" type="button"
+      data-bs-toggle="dialog" data-bs-target="#teamInviteDialog"
+      aria-haspopup="dialog"
+      data-open-invite data-open-on-load="<%= !!(invitePath && notice) %>">
+      <svg width="18" height="18" fill="currentColor" aria-hidden="true">
+        <use href="#ku-plus-circle" />
+      </svg>
+      팀원 초대
     </button>
     <% } %>
   </div>
-  <%- include('../partials/project_nav', { project, tab: 'members' }) %>
-  <% if (notice) { %><div class="alert theme-success mb-7" role="status"><%= notice %></div><% } %>
-  <div data-live-region="members"><%- include('../partials/member_list', { people, project, isOwner }) %></div>
-
-  <div class="ku-team-permissions" aria-label="구성원 권한 안내">
-    <p><strong>소유자</strong><span>프로젝트 설정 · 초대 · 구성원 관리</span></p>
-    <p><strong>참여자</strong><span>작업 공동 관리 · 내 스크럼 작성</span></p>
-  </div>
+  <%- include('../partials/project_nav', { tab: 'members' }) %>
+  <% if (notice) { %>
+    <div class="alert theme-success mb-7" role="status"><%= notice %></div>
+  <% } %>
+  <section class="card" aria-labelledby="membersTitle">
+    <div class="card-header">
+      <h2 class="h5 mb-0" id="membersTitle">
+        함께하는 사람
+        <span class="badge badge-subtle theme-secondary">
+          <%= people.length %>명
+        </span>
+      </h2>
+    </div>
+    <ul class="list-group list-group-flush">
+      <% for (const person of people) { %>
+      <%
+        const canRemove = isOwner && !person.owner;
+        const memberPath = '/project/' + project._id + '/members/' + person.id;
+        const dialogId = 'remove-member-' + person.id;
+      %>
+      <li class="list-group-item">
+        <div class="d-flex flex-wrap align-items-start gap-4 py-2">
+          <span class="avatar avatar-subtle flex-shrink-0" aria-hidden="true">
+            <% if (person.avatarUrl) { %>
+              <img class="avatar-img" src="<%= person.avatarUrl %>" alt=""
+                width="40" height="40" referrerpolicy="no-referrer"
+                data-profile-avatar>
+            <% } %>
+            <span <%= person.avatarUrl ? 'hidden' : '' %>>
+              <%= Array.from(person.name)[0] || '?' %>
+            </span>
+          </span>
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <a class="fw-bold text-break text-decoration-none"
+                href="/profile/<%= person.id %>">
+                <%= person.name %>
+              </a>
+              <% if (person.id === String(currentUser._id)) { %>
+                <span class="badge badge-subtle theme-secondary">나</span>
+              <% } %>
+            </div>
+            <span class="fg-secondary fs-sm">
+              <%= person.owner ? '소유자' : '참여자' %>
+            </span>
+          </div>
+          <% if (canRemove) { %>
+          <button class="btn-outline theme-secondary btn-sm" type="button"
+            data-bs-toggle="dialog" data-bs-target="#<%= dialogId %>"
+            commandfor="<%= dialogId %>" command="show-modal"
+            aria-haspopup="dialog" aria-label="<%= person.name %> 내보내기">
+            내보내기
+          </button>
+          <dialog class="dialog dialog-slide-down" id="<%= dialogId %>"
+            aria-labelledby="<%= dialogId %>-title"
+            aria-describedby="<%= dialogId %>-description">
+            <div class="dialog-header">
+              <h2 class="dialog-title" id="<%= dialogId %>-title">
+                구성원 내보내기
+              </h2>
+              <button class="btn-close" type="button" aria-label="닫기"
+                data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+                command="request-close"></button>
+            </div>
+            <div class="dialog-body" id="<%= dialogId %>-description">
+              <p><strong class="text-break"><%= person.name %></strong>님을
+                프로젝트에서 내보낼까요?</p>
+              <p class="fg-secondary mb-0">
+                참여 권한과 작업 배정이 해제되고 기존 초대 링크도 폐기됩니다.
+              </p>
+            </div>
+            <form class="dialog-footer" method="post"
+              action="<%= memberPath %>?_method=DELETE">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="btn-outline theme-secondary" type="button"
+                data-bs-dismiss="dialog" commandfor="<%= dialogId %>"
+                command="request-close" autofocus>취소</button>
+              <button class="btn-solid theme-danger" type="submit">
+                내보내기 확인
+              </button>
+            </form>
+          </dialog>
+          <% } %>
+        </div>
+      </li>
+      <% } %>
+    </ul>
+  </section>
 
   <% if (isOwner) { %>
-  <dialog class="dialog dialog-instant dialog-scrollable ku-team-dialog" id="teamInviteDialog" aria-labelledby="teamInviteTitle" aria-describedby="teamInviteDescription">
+  <dialog class="dialog dialog-slide-down dialog-scrollable" id="teamInviteDialog"
+    aria-labelledby="teamInviteTitle" aria-describedby="teamInviteDescription">
     <div class="dialog-header">
       <h2 class="dialog-title" id="teamInviteTitle">팀원 초대</h2>
-      <button class="btn-text theme-secondary ku-team-button" type="button" data-bs-dismiss="dialog" aria-label="팀원 초대 닫기">닫기</button>
+      <button class="btn-close" type="button"
+        data-bs-dismiss="dialog" aria-label="팀원 초대 닫기"></button>
     </div>
     <div class="dialog-body">
-      <p class="ku-invite-description" id="teamInviteDescription">초대 링크를 공유하면 로그인 후 이 프로젝트에 참여할 수 있어요.</p>
-      <div class="ku-invite-status <%= inviteExpires ? 'is-active' : '' %>">
-        <span class="ku-invite-status-dot" aria-hidden="true"></span>
-        <strong><%= inviteExpires ? '사용 중인 초대 링크' : '초대 링크 없음' %></strong>
-      </div>
+      <p class="fg-secondary" id="teamInviteDescription">
+        초대 링크를 공유하면 로그인 후 이 프로젝트에 참여할 수 있어요.
+      </p>
+      <p>
+        <span
+          class="badge badge-subtle
+            theme-<%= inviteExpires ? 'success' : 'secondary' %>">
+          <%= inviteExpires ? '사용 중인 초대 링크' : '초대 링크 없음' %>
+        </span>
+      </p>
       <% if (invitePath) { %>
-      <label class="ku-invite-label" for="inviteLink">공유할 초대 링크</label>
-      <div class="ku-invite-copy">
-        <input class="form-control" id="inviteLink" value="<%= invitePath %>" data-invite-path="<%= invitePath %>" readonly>
-        <button class="btn-solid theme-primary ku-team-button" type="button" data-copy-invite>링크 복사</button>
+      <label class="form-label" for="inviteLink">공유할 초대 링크</label>
+      <div class="input-group">
+        <input class="form-control" id="inviteLink" value="<%= invitePath %>"
+          data-invite-path="<%= invitePath %>" readonly>
+        <button class="btn-solid theme-primary" type="button" data-copy-invite>
+          링크 복사
+        </button>
       </div>
-      <p class="ku-invite-feedback" role="status" data-invite-feedback></p>
+      <p class="form-text mt-2" role="status" data-invite-feedback></p>
       <% } else if (inviteExpires) { %>
-      <p class="ku-invite-description">이 링크는 현재 다시 표시할 수 없어요. 공유하려면 새 링크를 만들어주세요.</p>
+      <p class="fg-secondary">이 링크는 현재 다시 표시할 수 없어요. 공유하려면 새 링크를 만들어주세요.</p>
       <% } else { %>
-      <p class="ku-invite-description">새 링크를 만들어 함께 작업할 사람에게 보내주세요.</p>
+      <p class="fg-secondary">새 링크를 만들어 함께 작업할 사람에게 보내주세요.</p>
       <% } %>
       <% if (inviteExpires) { %>
-      <dl class="ku-invite-meta"><div><dt>만료일</dt><dd><time datetime="<%= new Date(inviteExpires).toISOString() %>"><%= new Date(inviteExpires).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }) %></time></dd></div></dl>
+      <%
+        const expiration = new Date(inviteExpires);
+        const dateOptions = {
+          timeZone: 'Asia/Seoul',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        };
+      %>
+      <dl class="fs-sm mt-4">
+        <div>
+          <dt>만료일</dt>
+          <dd>
+            <time datetime="<%= expiration.toISOString() %>">
+              <%= expiration.toLocaleString('ko-KR', dateOptions) %>
+            </time>
+          </dd>
+        </div>
+      </dl>
       <% } %>
-      <div class="ku-invite-actions">
+      <div class="d-flex flex-wrap gap-3">
         <form method="post" action="/project/<%= project._id %>/invite">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="<%= invitePath ? 'btn-outline theme-secondary' : 'btn-solid theme-primary' %> ku-team-button" type="submit"><%= inviteExpires ? '새 초대 링크 만들기' : '초대 링크 만들기' %></button>
+          <button
+            class="<%= invitePath
+              ? 'btn-outline theme-secondary' : 'btn-solid theme-primary' %>"
+            type="submit">
+            <%= inviteExpires ? '새 초대 링크 만들기' : '초대 링크 만들기' %>
+          </button>
         </form>
         <% if (inviteExpires) { %>
-        <form method="post" action="/project/<%= project._id %>/invite/revoke">
+        <form method="post"
+          action="/project/<%= project._id %>/invite?_method=DELETE">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="btn-text theme-danger ku-team-button" type="submit">링크 폐기</button>
+          <button class="btn-text theme-danger" type="submit">링크 폐기</button>
         </form>
         <% } %>
       </div>
-      <p class="ku-invite-note">링크는 만든 날부터 7일 동안 유효합니다. 새 링크를 만들거나 폐기하면 이전 링크로는 참여할 수 없어요.</p>
+      <p class="form-text mt-4 mb-0">
+        링크는 만든 날부터 7일 동안 유효합니다. 새 링크를 만들거나 폐기하면 이전 링크로는 참여할 수 없어요.
+      </p>
     </div>
   </dialog>
   <% } else { %>
-  <details class="ku-team-leave">
+  <details class="border-top pt-4 mt-5">
     <summary>프로젝트 나가기</summary>
-    <form class="ku-member-remove-form" method="post" action="/project/<%= project._id %>/leave">
+    <form class="mt-4 border-top pt-4" method="post"
+      action="/project/<%= project._id %>/leave">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <p>이 프로젝트에서 나갈까요?</p>
       <p class="fg-secondary">내 작업 배정은 해제되며 작성한 기록은 프로젝트에 남습니다.</p>
-      <div class="ku-team-confirm-actions">
-        <button class="btn-outline theme-secondary ku-team-button" type="button" data-close-confirmation>취소</button>
-        <button class="btn-solid theme-danger ku-team-button" type="submit">나가기</button>
+      <div class="d-flex flex-wrap justify-content-end gap-3">
+        <button class="btn-outline theme-secondary" type="button"
+          data-close-confirmation>취소</button>
+        <button class="btn-solid theme-danger" type="submit">나가기</button>
       </div>
     </form>
   </details>
   <% } %>
 </div>
-<script type="module" src="/js/project-invite.js"></script>
+<script type="module" src="/js/project_invite.js"></script>
 <%- include('../partials/footer') %>

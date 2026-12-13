@@ -1,9 +1,7 @@
-# 의존성과 빌드 결과
 node_modules/
 dist/
 *.tsbuildinfo
 
-# 테스트 결과와 도구 캐시
 coverage/
 .nyc_output/
 .cache/
@@ -11,25 +9,20 @@ coverage/
 .eslintcache
 .prettiercache
 
-# 개인 환경설정
 .env
 .env.*
 !.env.example
 /project-ku 시크릿키.txt
 
-# 실행 로그
 *.log
 
-# 로컬 인계 자료
 /.handoff/
 
-# 로고 원본과 보고서 참고 자료
 /project-ku_logo.png
 /project-ku_투명_logo.png
 /프로젝트 결과보고서 양식.pptx
 ~$*
 
-# 로컬 도구 설정과 작업 지침
 .codex/
 .agents/
 .claude/
@@ -46,9 +39,7 @@ GEMINI.md
 .windsurfrules
 skills-lock.json
 
-# 운영체제 생성 파일
 .DS_Store
 Thumbs.db
 
-# 사용자 첨부 파일
 public/uploads/

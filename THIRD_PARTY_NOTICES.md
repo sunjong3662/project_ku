@@ -28,8 +28,6 @@ The grid, file-earmark, plus-circle and list SVG symbols are copied from
 these examples, with their IDs prefixed for this app. Charts, demo data,
 unrelated navigation and external scripts are omitted.
 
-Project-specific styles are in `public/css/project-ku.css`.
-
 ## Retained legacy files
 
 The original SB Admin 7.0.7 files remain under `public/vendor/sb-admin`

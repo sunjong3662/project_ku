@@ -1,6 +1,6 @@
 <%- include('partials/header', { activePage: '' }) %>
-<div class="ku-page-heading">
-  <h1 class="ku-break mb-0"><%= title %></h1>
+<div class="mb-6">
+  <h1 class="h3 text-break mb-0"><%= title %></h1>
 </div>
 <div class="row">
   <div class="xl:col-8 lg:col-10">
@@ -8,7 +8,7 @@
       <div class="card-body gap-5 md:gap-7 p-5 md:p-7">
         <div class="d-grid gap-3">
           <p class="fg-secondary fs-sm mb-0">오류 <%= statusCode %></p>
-          <p class="ku-break mb-0"><%= message %></p>
+          <p class="text-break mb-0"><%= message %></p>
         </div>
         <a class="btn-solid theme-primary"
           href="<%= currentUser ? '/projects' : '/login' %>"><%=
